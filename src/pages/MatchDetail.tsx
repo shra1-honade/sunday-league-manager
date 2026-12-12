@@ -53,6 +53,7 @@ export default function MatchDetail() {
       formation: match.formationId,
       slots: slotsOf(match),
       assignments: match.lineup,
+      arrows: match.arrows ?? [],
       players,
       subs: pick(match.bench),
       unavailable: [],
@@ -80,7 +81,7 @@ export default function MatchDetail() {
           <ArrowLeft size={18} /> Matches
         </Link>
         <div className="flex gap-1">
-          <Button size="sm" variant="quiet" onClick={() => { setDraft({ formationId: match.formationId, shape: slots, assignments: { ...match.lineup } }); navigate('/tactics') }}>
+          <Button size="sm" variant="quiet" onClick={() => { setDraft({ formationId: match.formationId, shape: slots, assignments: { ...match.lineup }, arrows: match.arrows ?? [] }); navigate('/tactics') }}>
             <Shirt size={16} /> Edit team on board
           </Button>
           <Button size="sm" variant="quiet" className="!text-loss hover:!bg-loss/5" aria-label="Delete match"
@@ -177,7 +178,7 @@ export default function MatchDetail() {
         <Panel title="Starting line-up" action={
           <Button size="sm" variant="quiet" onClick={() => setSharing((v) => !v)} aria-expanded={sharing}><Share2 size={16} /> Share team</Button>
         }>
-          <Board slots={slots} assignments={match.lineup} players={players} size="sm" />
+          <Board slots={slots} assignments={match.lineup} players={players} size="sm" arrows={match.arrows ?? []} />
           {sheet && <div className="mt-4"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
         </Panel>
       </div>

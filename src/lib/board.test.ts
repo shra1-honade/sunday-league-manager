@@ -97,3 +97,27 @@ describe('formation guide', () => {
     }
   })
 })
+
+import { arrowAt, arrowGeometry, simplifyStroke, strokeLength } from './arrows'
+
+describe('arrows', () => {
+  it('straightens a wobbly straight stroke to two points', () => {
+    const pts = Array.from({ length: 30 }, (_, i) => ({ x: 20 + i, y: 30 + i + (i % 2 ? 0.3 : -0.3) }))
+    expect(simplifyStroke(pts)).toHaveLength(2)
+  })
+  it('keeps the bend of a curved run', () => {
+    const pts = Array.from({ length: 40 }, (_, i) => { const t = (i / 39) * Math.PI; return { x: 50 + 20 * Math.cos(t), y: 40 + 20 * Math.sin(t) } })
+    const s = simplifyStroke(pts)
+    expect(s.length).toBeGreaterThan(3)
+    expect(s[0]).toEqual({ x: 70, y: 40 })
+    expect(strokeLength(s)).toBeGreaterThan(35)
+  })
+  it('builds a line and a head, and finds an arrow by tap', () => {
+    const g = arrowGeometry([{ x: 10, y: 10 }, { x: 10, y: 60 }])
+    expect(g.line.startsWith('M6.80 94.50L')).toBe(true)
+    expect(g.head).toMatch(/^M6\.80 42\.00L.*Z$/)
+    const a = { id: 'a', kind: 'run' as const, color: 'yellow' as const, points: [{ x: 10, y: 10 }, { x: 10, y: 60 }] }
+    expect(arrowAt([a], { x: 11, y: 35 })?.id).toBe('a')
+    expect(arrowAt([a], { x: 40, y: 35 })).toBeUndefined()
+  })
+})

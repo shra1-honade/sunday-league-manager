@@ -57,14 +57,14 @@ export default function Dashboard() {
                 {next.bench.length > 0 && `, ${next.bench.length} on the bench`}.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="primary" onClick={() => { setDraft({ formationId: next.formationId, shape: slotsOf(next), assignments: { ...next.lineup } }); navigate('/tactics') }}>
+                <Button variant="primary" onClick={() => { setDraft({ formationId: next.formationId, shape: slotsOf(next), assignments: { ...next.lineup }, arrows: next.arrows ?? [] }); navigate('/tactics') }}>
                   Change the team
                 </Button>
                 <Link to={`/matches/${next.id}`}><Button>Enter the result</Button></Link>
               </div>
             </div>
             <div className="mx-auto w-full max-w-[220px]">
-              <Board slots={slotsOf(next)} assignments={next.lineup} players={players} size="sm" />
+              <Board slots={slotsOf(next)} assignments={next.lineup} players={players} size="sm" arrows={next.arrows ?? []} />
             </div>
           </>
         ) : (

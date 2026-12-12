@@ -48,6 +48,7 @@ export default function Tactics() {
       formation: preset?.name ?? shapeLabel(slots),
       slots,
       assignments: draft.assignments,
+      arrows: draft.arrows ?? [],
       players,
       subs: bench,
       unavailable: draft.unavailable.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p && p.active),
@@ -131,6 +132,7 @@ export default function Tactics() {
           </div>
         </div>
 
+        <div className="-mx-2 sm:mx-0">
         <Board
           slots={slots}
           assignments={draft.assignments}
@@ -139,12 +141,15 @@ export default function Tactics() {
           maxPlayers={format}
           onChange={update}
           onNotice={setNotice}
+          arrows={draft.arrows ?? []}
+          onArrowsChange={(arrows) => setDraft({ arrows })}
         />
-        <p className="mx-auto mt-2 max-w-[480px] text-sm text-muted" aria-live="polite">
-          {notice || 'Drag players anywhere on the pitch. Drop one on another to swap, or off the pitch to bench them. Their role follows where you put them.'}
+        </div>
+        <p className="mx-auto mt-2 max-w-[680px] text-sm text-muted" aria-live="polite">
+          {notice || 'Drag players anywhere on the pitch. Drop one on another to swap, or off the pitch to bench them. Switch to Draw arrows to sketch runs (solid) and passes (dashed).'}
         </p>
 
-        <div className="mx-auto mt-4 flex max-w-[480px] flex-wrap gap-2">
+        <div className="mx-auto mt-4 flex max-w-[680px] flex-wrap gap-2">
           <Button variant="primary" onClick={() => setDraft({ assignments: autoPick(formation, available, stats).assignments })}>
             <Wand2 size={18} /> Pick best {format === 11 ? 'XI' : 'team'}
           </Button>
@@ -159,7 +164,7 @@ export default function Tactics() {
           </Button>
         </div>
 
-        <div className="mx-auto mt-6 max-w-[480px]">
+        <div className="mx-auto mt-6 max-w-[680px]">
           {!saving ? (
             <div className="grid grid-cols-2 gap-2">
               <Button variant="primary" disabled={filled === 0} onClick={() => setSaving(true)}>Save for a match</Button>

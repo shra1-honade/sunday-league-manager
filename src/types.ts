@@ -37,6 +37,21 @@ export interface Formation {
   slots: Slot[]
 }
 
+/** A point on the board, in the same % space as a Slot. */
+export interface BoardPoint { x: number; y: number }
+
+export type ArrowKind = 'run' | 'pass'
+export type ArrowColor = 'yellow' | 'white' | 'red'
+
+/** A drawn arrow: solid for a player's run, dashed for a pass. */
+export interface Arrow {
+  id: string
+  kind: ArrowKind
+  color: ArrowColor
+  /** Simplified path from tail to tip (2 points = straight). */
+  points: BoardPoint[]
+}
+
 /** slotId -> playerId (or null when the slot is empty). */
 export type Assignments = Record<string, string | null>
 
@@ -65,6 +80,8 @@ export interface Match {
   formationId: string
   /** Where each magnet stood on the board. Missing on older matches (preset layout). */
   shape?: Slot[]
+  /** Arrows drawn on the board for this match. */
+  arrows?: Arrow[]
   lineup: Assignments
   bench: string[]
   goalsFor: number

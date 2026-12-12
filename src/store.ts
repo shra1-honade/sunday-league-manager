@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Assignments, Format, Match, Player, PlayerMatchStat, Slot } from './types'
+import type { Arrow, Assignments, Format, Match, Player, PlayerMatchStat, Slot } from './types'
 import { shapeLabel, slotsOf } from './lib/formations'
 
 export function uid(): string {
@@ -14,6 +14,8 @@ export interface Draft {
   formationId: string
   /** Free-form magnet positions; falls back to the preset's slots. */
   shape?: Slot[]
+  /** Runs and passes drawn on the board. */
+  arrows?: Arrow[]
   assignments: Assignments
   /** Players marked unavailable for the next game. */
   unavailable: string[]
@@ -95,6 +97,7 @@ export const useStore = create<AppData & Actions>()(
           status: 'planned',
           formationId: shapeLabel(slots),
           shape: slots,
+          arrows: draft.arrows ?? [],
           lineup: { ...draft.assignments },
           bench,
           goalsFor: 0,

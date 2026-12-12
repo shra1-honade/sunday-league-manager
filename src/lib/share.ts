@@ -1,4 +1,5 @@
-import type { Assignments, Player, Position, Slot } from '../types'
+import type { Arrow, Assignments, Player, Position, Slot } from '../types'
+import { ARROW_COLOR, DASH, arrowGeometry } from './arrows'
 
 export interface SheetInput {
   teamName: string
@@ -7,6 +8,8 @@ export interface SheetInput {
   formation: string
   slots: Slot[]
   assignments: Assignments
+  /** Runs and passes drawn on the board. */
+  arrows?: Arrow[]
   players: Player[]
   subs: Player[]
   unavailable: Player[]
@@ -157,6 +160,18 @@ export async function teamSheetImage(s: SheetInput): Promise<Blob> {
   g.strokeRect(14, 87.5, 40, 15); g.strokeRect(25, 97.3, 18, 5.2)
   g.beginPath(); g.arc(34, 11.5, 8, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke()
   g.beginPath(); g.arc(34, 93.5, 8, 1.2 * Math.PI, 1.8 * Math.PI); g.stroke()
+  // runs and passes
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  for (const a of s.arrows ?? []) {
+    const geo = arrowGeometry(a.points)
+    const line = new Path2D(geo.line)
+    g.setLineDash(DASH[a.kind])
+    g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1.15; g.stroke(line)
+    g.strokeStyle = ARROW_COLOR[a.color]; g.lineWidth = 0.62; g.stroke(line)
+    g.setLineDash([])
+    g.fillStyle = ARROW_COLOR[a.color]; g.fill(new Path2D(geo.head))
+  }
   g.restore()
   g.restore()
 
