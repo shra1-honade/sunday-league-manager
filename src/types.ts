@@ -61,7 +61,10 @@ export interface Match {
   opponent: string
   venue: 'H' | 'A'
   status: MatchStatus
+  /** Formation label, e.g. "4-4-2" — used to group results. */
   formationId: string
+  /** Where each magnet stood on the board. Missing on older matches (preset layout). */
+  shape?: Slot[]
   lineup: Assignments
   bench: string[]
   goalsFor: number

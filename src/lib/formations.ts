@@ -45,3 +45,82 @@ export const FORMATIONS: Formation[] = [
 export function getFormation(id: string): Formation {
   return FORMATIONS.find((f) => f.id === id) ?? FORMATIONS[0]
 }
+
+/**
+ * Where on the board each role lives (x0, x1, y0, y1 in board %).
+ * Zones overlap on purpose: a magnet keeps its role while it stays in that
+ * role's zone, so small nudges never flip a left-back into a centre-back.
+ */
+const ZONES: Record<Position, [number, number, number, number]> = {
+  GK: [25, 75, 0, 14],
+  CB: [18, 82, 10, 32],
+  LB: [0, 26, 12, 36],
+  RB: [74, 100, 12, 36],
+  LWB: [0, 22, 28, 60],
+  RWB: [78, 100, 28, 60],
+  CDM: [22, 78, 30, 46],
+  CM: [20, 80, 40, 60],
+  LM: [0, 26, 40, 66],
+  RM: [74, 100, 40, 66],
+  CAM: [25, 75, 56, 74],
+  LW: [0, 32, 60, 90],
+  RW: [68, 100, 60, 90],
+  ST: [22, 78, 70, 100],
+}
+
+const inZone = (pos: Position, x: number, y: number) => {
+  const [x0, x1, y0, y1] = ZONES[pos]
+  return x >= x0 && x <= x1 && y >= y0 && y <= y1
+}
+
+/** The role a magnet at (x, y) plays. Keeps `current` while it still fits. */
+export function inferPosition(x: number, y: number, current?: Position): Position {
+  if (current && inZone(current, x, y)) return current
+  let best: Position = 'CM'
+  let bestD = Infinity
+  let bestInside = false
+  for (const pos of Object.keys(ZONES) as Position[]) {
+    const [x0, x1, y0, y1] = ZONES[pos]
+    const inside = inZone(pos, x, y)
+    // distance from the zone's centre, relative to the zone's size
+    const d = Math.hypot(((x0 + x1) / 2 - x) / (x1 - x0), ((y0 + y1) / 2 - y) / (y1 - y0))
+    if ((inside && !bestInside) || (inside === bestInside && d < bestD)) {
+      best = pos
+      bestD = d
+      bestInside = inside
+    }
+  }
+  return best
+}
+
+const LINE: Record<Position, 'GK' | 'D' | 'M' | 'F'> = {
+  GK: 'GK', CB: 'D', LB: 'D', RB: 'D', LWB: 'D', RWB: 'D',
+  CDM: 'M', CM: 'M', CAM: 'M', LM: 'M', RM: 'M', LW: 'F', RW: 'F', ST: 'F',
+}
+
+const roleKey = (slots: Slot[]) => slots.map((s) => s.pos).sort().join(',')
+
+/** The preset whose roles match exactly, if any. */
+export function presetOf(slots: Slot[]): Formation | undefined {
+  const key = roleKey(slots)
+  return FORMATIONS.find((f) => roleKey(f.slots) === key)
+}
+
+/** "4-4-2" when the roles match a preset exactly, else defenders-midfield-forwards. */
+export function shapeLabel(slots: Slot[]): string {
+  const key = roleKey(slots)
+  const preset = FORMATIONS.find((f) => roleKey(f.slots) === key)
+  if (preset) return preset.id
+  const n = (l: string) => slots.filter((s) => LINE[s.pos] === l).length
+  return [n('D'), n('M'), n('F')].join('-')
+}
+
+/** Slots a match or team sheet was played in (older data only has a preset id). */
+export function slotsOf(x: { formationId: string; shape?: Slot[] }): Slot[] {
+  return x.shape?.length ? x.shape : getFormation(x.formationId).slots
+}
+
+export function asFormation(slots: Slot[]): Formation {
+  const label = shapeLabel(slots)
+  return { id: label, name: label, slots }
+}

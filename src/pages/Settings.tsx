@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { confirmDialog } from '../components/Confirm'
-import { Button, Card } from '../components/ui'
+import { Button, Field, Panel } from '../components/ui'
 import { demoData } from '../lib/demo'
 import { EMPTY, exportData, isAppData, useStore, type AppData } from '../store'
 import { getDownloads, isArtifactHost, useSync } from '../sync'
@@ -61,15 +61,13 @@ export default function Settings() {
   }
 
   return (
-    <div className="max-w-xl space-y-4">
-      <Card title="Team">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="team-name">Team name</label>
-          <input id="team-name" value={teamName} onChange={(e) => setTeamName(e.target.value)} />
-        </div>
-      </Card>
-      <Card title="Data">
-        <p className="mb-3 text-sm text-slate-400">
+    <div className="max-w-xl space-y-5">
+      <h1 className="text-3xl leading-none">Settings</h1>
+      <Panel title="Team">
+        <Field label="Team name" htmlFor="team-name"><input id="team-name" value={teamName} onChange={(e) => setTeamName(e.target.value)} /></Field>
+      </Panel>
+      <Panel title="Your data">
+        <p className="mb-4 text-muted">
           {sync.status === 'local'
             ? 'Everything is saved in this browser. Export a backup regularly, or to move to another device.'
             : 'Your team is saved to your Claude account and syncs across your devices. You can still keep a backup file.'}
@@ -80,19 +78,19 @@ export default function Settings() {
           <Button onClick={() => fileRef.current?.click()}>Import from file</Button>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importText(await f.text()) }} />
         </div>
-        <div className="mt-3 flex flex-col gap-1">
-          <label htmlFor="paste">…or paste a backup</label>
-          <textarea id="paste" rows={3} value={paste} placeholder='{"teamName": …}' onChange={(e) => setPaste(e.target.value)} />
-          <div><Button disabled={!paste.trim()} onClick={() => importText(paste)}>Import pasted backup</Button></div>
-        </div>
-        {msg && <p className="mt-2 text-sm text-emerald-300">{msg}</p>}
-      </Card>
-      <Card title="Danger zone">
+        <Field label="Or paste a backup" htmlFor="paste" className="mt-4">
+          <textarea id="paste" rows={3} value={paste} placeholder="Paste the text from Copy backup here" onChange={(e) => setPaste(e.target.value)} />
+        </Field>
+        <Button className="mt-2" disabled={!paste.trim()} onClick={() => importText(paste)}>Import pasted backup</Button>
+        {msg && <p role="status" className="mt-3 font-medium text-kit-deep">{msg}</p>}
+      </Panel>
+      <Panel title="Start over">
+        <p className="mb-4 text-muted">Load a sample team to explore, or wipe everything to enter your real squad.</p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => confirmDialog('Replace your data with demo data?', { ok: 'Load demo', danger: true }).then((ok) => ok && replaceAll(demoData()))}>Load demo data</Button>
+          <Button onClick={() => confirmDialog('Replace everything with the sample team?', { ok: 'Load sample team', danger: true }).then((ok) => ok && replaceAll(demoData()))}>Load sample team</Button>
           <Button variant="danger" onClick={() => confirmDialog('Delete ALL players and matches? This can’t be undone.', { ok: 'Delete everything', danger: true }).then((ok) => ok && replaceAll(EMPTY))}>Reset everything</Button>
         </div>
-      </Card>
+      </Panel>
     </div>
   )
 }

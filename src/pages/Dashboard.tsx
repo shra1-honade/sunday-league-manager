@@ -1,86 +1,140 @@
 import { useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import { Button, Card, Empty, InsightList, ResultChip, Stat } from '../components/ui'
+import { Link, useNavigate } from 'react-router-dom'
+import { Board } from '../components/Board'
+import { Button, Empty, InsightList, Panel, ResultTile } from '../components/ui'
+import { fmtDate } from '../components/ui'
 import { demoData } from '../lib/demo'
+import { slotsOf } from '../lib/formations'
 import { teamTrends } from '../lib/insights'
 import { suggestFormations } from '../lib/lineup'
-import { formString, playerStats, teamRecord } from '../lib/stats'
+import { playedMatches, playerStats, resultOf, teamRecord } from '../lib/stats'
 import { useStore } from '../store'
 
 export default function Dashboard() {
-  const { players, matches, teamName, replaceAll } = useStore()
+  const { players, matches, replaceAll, setDraft } = useStore()
+  const navigate = useNavigate()
   const rec = useMemo(() => teamRecord(matches), [matches])
-  const form = formString(matches)
+  const recent = playedMatches(matches).slice(-8)
   const trends = useMemo(() => teamTrends(matches), [matches])
   const active = players.filter((p) => p.active)
   const best = useMemo(() => (active.length ? suggestFormations(active, players, matches)[0] : null), [active, players, matches])
   const ps = useMemo(() => playerStats(players, matches), [players, matches])
   const scorers = players
     .map((p) => ({ p, s: ps.get(p.id)! }))
-    .filter((x) => x.s.goals > 0)
+    .filter((x) => x.s.goals + x.s.assists > 0)
     .sort((a, b) => b.s.goals - a.s.goals || b.s.assists - a.s.assists)
     .slice(0, 5)
   const next = matches.filter((m) => m.status === 'planned').sort((a, b) => a.date.localeCompare(b.date))[0]
 
   if (players.length === 0) {
     return (
-      <Empty>
-        <p className="mb-3 text-base text-slate-200">Welcome to Sunday League Manager</p>
-        <p className="mb-4">Add your squad, build a team sheet, log results — the assistant learns which shapes and players work.</p>
-        <div className="flex justify-center gap-2">
-          <Link to="/squad"><Button variant="primary">Add players</Button></Link>
-          <Button onClick={() => replaceAll(demoData())}>Try with demo data</Button>
-        </div>
+      <Empty
+        title="Set up your team"
+        action={<>
+          <Link to="/squad"><Button variant="primary">Add your squad</Button></Link>
+          <Button onClick={() => replaceAll(demoData())}>Try it with a sample team</Button>
+        </>}
+      >
+        Add your players and their positions, pick a team on the board, and log results. The app learns which shapes and players work for you.
       </Empty>
     )
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold">{teamName}</h1>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Stat label="Played" value={rec.p} />
-        <Stat label="W-D-L" value={`${rec.w}-${rec.d}-${rec.l}`} />
-        <Stat label="Goals" value={`${rec.gf}–${rec.ga}`} sub={`GD ${rec.gf - rec.ga >= 0 ? '+' : ''}${rec.gf - rec.ga}`} />
-        <Stat label="Points / game" value={rec.ppg.toFixed(2)} />
-        <Stat label="Form" value={<span className="flex gap-1">{form.length ? form.map((r, i) => <ResultChip key={i} r={r} />) : '–'}</span>} />
-      </div>
+    <div className="space-y-6">
+      {/* Next match: the reason you opened the app */}
+      <section className="grid items-center gap-5 rounded-2xl border border-line bg-paper p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_220px]">
+        {next ? (
+          <>
+            <div>
+              <p className="font-semibold text-kit">{fmtDate(next.date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+              <h1 className="mt-1 text-4xl leading-[1.02] sm:text-5xl">
+                {next.venue === 'H' ? 'Home to' : 'Away at'} {next.opponent}
+              </h1>
+              <p className="mt-2 text-muted">
+                Playing <span className="font-cond text-lg font-bold text-ink">{next.formationId}</span> with {Object.values(next.lineup).filter(Boolean).length} picked
+                {next.bench.length > 0 && `, ${next.bench.length} on the bench`}.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant="primary" onClick={() => { setDraft({ formationId: next.formationId, shape: slotsOf(next), assignments: { ...next.lineup } }); navigate('/tactics') }}>
+                  Change the team
+                </Button>
+                <Link to={`/matches/${next.id}`}><Button>Enter the result</Button></Link>
+              </div>
+            </div>
+            <div className="mx-auto w-full max-w-[220px]">
+              <Board slots={slotsOf(next)} assignments={next.lineup} players={players} size="sm" />
+            </div>
+          </>
+        ) : (
+          <div className="md:col-span-2">
+            <h1 className="text-4xl leading-none">No match planned</h1>
+            <p className="mt-2 text-muted">
+              {best ? <>This week’s players suit <span className="font-cond text-lg font-bold text-ink">{best.formation.name}</span> best. </> : null}
+              Pick a team on the board and save it for your next game.
+            </p>
+            <Link to="/tactics" className="mt-4 inline-block"><Button variant="primary">Pick the team</Button></Link>
+          </div>
+        )}
+      </section>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Next match">
-          {next ? (
-            <Link to={`/matches/${next.id}`} className="block hover:opacity-80">
-              <div className="text-lg font-semibold">{next.venue === 'H' ? 'vs' : '@'} {next.opponent}</div>
-              <div className="text-sm text-slate-400">{next.date} · {next.formationId}</div>
-            </Link>
-          ) : (
-            <p className="text-sm text-slate-400">Nothing planned. <Link className="text-emerald-400 underline" to="/tactics">Pick a team</Link></p>
-          )}
-        </Card>
-        <Card title="Assistant pick">
-          {best ? (
-            <>
-              <div className="text-lg font-semibold">{best.formation.name}</div>
-              <ul className="mt-1 space-y-0.5 text-xs text-slate-400">{best.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-              <Link to="/tactics" className="mt-2 inline-block text-sm text-emerald-400 underline">Open tactics board</Link>
-            </>
-          ) : <p className="text-sm text-slate-400">No active players.</p>}
-        </Card>
-        <Card title="Top scorers">
-          {scorers.length ? (
-            <ol className="space-y-1 text-sm">
-              {scorers.map(({ p, s }) => (
-                <li key={p.id} className="flex justify-between">
-                  <span>{p.name}</span>
-                  <span className="tabular-nums text-slate-400">{s.goals}G {s.assists}A</span>
+      {/* Season so far */}
+      <section>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-2xl">Season so far</h2>
+          <Link to="/matches" className="text-sm font-semibold text-kit hover:underline">All matches</Link>
+        </div>
+        {rec.p === 0 ? (
+          <p className="text-muted">No results yet. They’ll show here once you log your first match.</p>
+        ) : (
+          <div className="rounded-2xl border border-line bg-paper p-4 sm:p-5">
+            <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+              <Big value={`${rec.w}-${rec.d}-${rec.l}`} label="won, drawn, lost" />
+              <Big value={rec.ppg.toFixed(2)} label="points per game" />
+              <Big value={`${rec.gf}–${rec.ga}`} label={`goals, ${rec.gf - rec.ga >= 0 ? '+' : ''}${rec.gf - rec.ga} difference`} />
+            </div>
+            <ol className="mt-5 flex gap-1.5 overflow-x-auto pb-1" aria-label="Recent results, oldest first">
+              {recent.map((m) => (
+                <li key={m.id}>
+                  <Link to={`/matches/${m.id}`} className="flex w-[58px] flex-col items-center gap-1 rounded-lg py-1 hover:bg-chalk" title={`${m.opponent}, ${fmtDate(m.date)}`}>
+                    <ResultTile r={resultOf(m)} score={`${m.goalsFor}–${m.goalsAgainst}`} />
+                    <span className="w-full truncate text-center text-[11px] text-muted">{m.opponent.split(' ')[0]}</span>
+                  </Link>
                 </li>
               ))}
             </ol>
-          ) : <p className="text-sm text-slate-400">No goals logged yet.</p>}
-        </Card>
-      </div>
+          </div>
+        )}
+      </section>
 
-      <Card title="Trends"><InsightList items={trends} /></Card>
+      <div className="grid gap-6 md:grid-cols-2">
+        <Panel title="Goals and assists">
+          {scorers.length ? (
+            <ol className="divide-y divide-line">
+              {scorers.map(({ p, s }, i) => (
+                <li key={p.id} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+                  <span className="w-5 font-cond font-bold text-muted">{i + 1}</span>
+                  <span className="flex-1 truncate font-medium">{p.name}</span>
+                  <span className="font-cond text-xl font-bold">{s.goals}</span>
+                  <span className="w-14 text-sm text-muted">{s.assists} ast</span>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="text-muted">No goals logged yet.</p>}
+        </Panel>
+        <Panel title="Worth knowing">
+          <InsightList items={trends} />
+        </Panel>
+      </div>
+    </div>
+  )
+}
+
+function Big({ value, label }: { value: string; label: string }) {
+  return (
+    <div>
+      <div className="font-cond text-4xl font-bold leading-none">{value}</div>
+      <div className="mt-1 text-sm text-muted">{label}</div>
     </div>
   )
 }

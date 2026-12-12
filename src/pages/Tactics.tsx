@@ -1,229 +1,193 @@
+import { RotateCcw, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Pitch } from '../components/Pitch'
-import { Button, Card, Empty, fitColor } from '../components/ui'
-import { FORMATIONS, getFormation } from '../lib/formations'
+import { Link, useNavigate } from 'react-router-dom'
+import { Board } from '../components/Board'
+import { Button, Empty, Field, Panel, Segmented } from '../components/ui'
+import { FORMATIONS, asFormation, getFormation, presetOf, slotsOf } from '../lib/formations'
 import { autoPick, evaluate, reshape, suggestFormations } from '../lib/lineup'
-import { playerFit } from '../lib/positions'
 import { playerStats } from '../lib/stats'
 import { useStore } from '../store'
-import type { Assignments } from '../types'
-
-type Sel = { kind: 'slot' | 'player'; id: string } | null
+import type { Assignments, Slot } from '../types'
 
 export default function Tactics() {
   const { players, matches, draft, setDraft, saveDraftAsMatch } = useStore()
   const navigate = useNavigate()
-  const [sel, setSel] = useState<Sel>(null)
-  const [showSave, setShowSave] = useState(false)
-  const [info, setInfo] = useState({ date: new Date().toLocaleDateString('en-CA'), opponent: '', venue: 'H' as 'H' | 'A' })
+  const [notice, setNotice] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [info, setInfo] = useState({ date: nextSunday(), opponent: '', venue: 'H' as 'H' | 'A' })
 
-  const formation = getFormation(draft.formationId)
+  const slots = slotsOf(draft)
+  const formation = asFormation(slots)
+  const preset = presetOf(slots)
   const stats = useMemo(() => playerStats(players, matches), [players, matches])
   const active = players.filter((p) => p.active)
   const available = active.filter((p) => !draft.unavailable.includes(p.id))
+  const onBoard = new Set(Object.values(draft.assignments).filter(Boolean) as string[])
+  const bench = available.filter((p) => !onBoard.has(p.id)).sort((a, b) => (a.number ?? 99) - (b.number ?? 99))
   const suggestions = useMemo(() => suggestFormations(available, players, matches), [available, players, matches])
-  const assigned = new Set(Object.values(draft.assignments).filter(Boolean) as string[])
   const { strength, avgFit } = evaluate(formation, draft.assignments, players, stats)
-  const filled = formation.slots.filter((s) => draft.assignments[s.id]).length
+  const filled = slots.filter((s) => draft.assignments[s.id]).length
 
-  const setAssign = (a: Assignments) => setDraft({ assignments: a })
+  const update = (shape: Slot[], assignments: Assignments) => { setNotice(''); setDraft({ shape, assignments }) }
 
-  function slotOf(playerId: string): string | undefined {
-    return formation.slots.find((s) => draft.assignments[s.id] === playerId)?.id
-  }
-
-  function place(playerId: string, slotId: string) {
-    const a = { ...draft.assignments }
-    const from = slotOf(playerId)
-    const occupant = a[slotId] ?? null
-    a[slotId] = playerId
-    if (from && from !== slotId) a[from] = occupant
-    setAssign(a)
-  }
-
-  function clickSlot(slotId: string) {
-    if (sel?.kind === 'player') {
-      place(sel.id, slotId)
-      setSel(null)
-    } else if (sel?.kind === 'slot' && sel.id !== slotId) {
-      const a = { ...draft.assignments }
-      ;[a[sel.id], a[slotId]] = [a[slotId] ?? null, a[sel.id] ?? null]
-      setAssign(a)
-      setSel(null)
-    } else {
-      setSel(sel?.id === slotId ? null : { kind: 'slot', id: slotId })
-    }
-  }
-
-  function clickPlayer(playerId: string) {
-    if (sel?.kind === 'slot') {
-      place(playerId, sel.id)
-      setSel(null)
-    } else {
-      setSel(sel?.id === playerId ? null : { kind: 'player', id: playerId })
-    }
-  }
-
-  function toggleAvailable(id: string) {
-    const unavailable = draft.unavailable.includes(id)
-      ? draft.unavailable.filter((x) => x !== id)
-      : [...draft.unavailable, id]
-    const assignments = Object.fromEntries(
-      Object.entries(draft.assignments).map(([k, v]) => [k, unavailable.includes(v ?? '') ? null : v]),
-    )
-    setDraft({ unavailable, assignments })
-  }
-
-  function changeFormation(id: string) {
+  function usePreset(id: string) {
     const to = getFormation(id)
     const hasXI = Object.values(draft.assignments).some(Boolean)
     const r = hasXI ? reshape(to, draft.assignments, available, stats) : { assignments: {} }
-    setDraft({ formationId: id, assignments: r.assignments })
-    setSel(null)
+    setDraft({ formationId: id, shape: to.slots, assignments: r.assignments })
+  }
+
+  function toggleAvailable(id: string) {
+    const unavailable = draft.unavailable.includes(id) ? draft.unavailable.filter((x) => x !== id) : [...draft.unavailable, id]
+    const assignments = Object.fromEntries(Object.entries(draft.assignments).map(([k, v]) => [k, unavailable.includes(v ?? '') ? null : v]))
+    setDraft({ unavailable, assignments })
   }
 
   function save() {
-    const id = saveDraftAsMatch({ ...info, opponent: info.opponent.trim() || 'TBC' })
+    const id = saveDraftAsMatch({ ...info, opponent: info.opponent.trim() || 'Opponent to confirm' })
     navigate(`/matches/${id}`)
   }
 
   if (players.length === 0) {
-    return <Empty>Add players on the Squad page (or load demo data in Settings) to start building a team.</Empty>
+    return (
+      <Empty title="No players on the books yet" action={<Link to="/squad"><Button variant="primary">Add your squad</Button></Link>}>
+        Add players with their positions and they’ll appear here as magnets to move around the board.
+      </Empty>
+    )
   }
 
-  const selSlot = sel?.kind === 'slot' ? formation.slots.find((s) => s.id === sel.id) : undefined
-
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="space-y-4">
-        <Card
-          title="Team sheet"
-          action={
-            <select value={formation.id} onChange={(e) => changeFormation(e.target.value)}>
-              {FORMATIONS.map((f) => (
-                <option key={f.id} value={f.id}>{f.name}</option>
-              ))}
-            </select>
-          }
-        >
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            <span className="rounded bg-slate-800 px-2 py-1">{filled}/11 picked</span>
-            <span className="rounded bg-slate-800 px-2 py-1">Fit {Math.round(avgFit * 100)}%</span>
-            <span className="rounded bg-slate-800 px-2 py-1">Strength {Math.round(strength * 100)}</span>
-            <span className="ml-auto">
-              {sel ? 'Now tap a slot or player to place / swap' : 'Tap a slot, then a player (or two slots to swap)'}
-            </span>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div>
+            <h1 className="text-3xl leading-none">Team sheet</h1>
+            <p className="mt-1.5 text-muted">
+              <span className="font-cond text-lg font-bold text-ink">{formation.name}</span>
+              {!preset && <span className="ml-1.5 rounded bg-kit-wash px-1.5 py-0.5 text-xs font-semibold text-kit-deep">your own shape</span>}
+              <span className="mx-2 text-line">|</span>{filled} of 11 picked
+              <span className="mx-2 text-line">|</span>positions fit {Math.round(avgFit * 100)}%
+              <span className="sr-only">, strength {Math.round(strength * 100)}</span>
+            </p>
           </div>
-          <Pitch
-            formation={formation}
-            assignments={draft.assignments}
-            players={players}
-            selectedSlot={sel?.kind === 'slot' ? sel.id : null}
-            onSlotClick={clickSlot}
-          />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => setAssign(autoPick(formation, available, stats).assignments)}>
-              Auto-pick best XI
-            </Button>
-            <Button
-              onClick={() => setAssign(autoPick(formation, available, stats, draft.assignments).assignments)}
-              disabled={filled === 11}
-            >
-              Fill gaps
-            </Button>
-            {selSlot && draft.assignments[selSlot.id] && (
-              <Button onClick={() => { setAssign({ ...draft.assignments, [selSlot.id]: null }); setSel(null) }}>
-                Remove from {selSlot.pos}
-              </Button>
-            )}
-            <Button onClick={() => { setAssign({}); setSel(null) }}>Clear</Button>
-            <Button variant="primary" className="ml-auto" onClick={() => setShowSave((s) => !s)} disabled={filled === 0}>
-              Save as match…
-            </Button>
+        </div>
+
+        <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div className="flex w-max gap-1.5" role="group" aria-label="Start from a formation">
+            {FORMATIONS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => usePreset(f.id)}
+                className={`min-h-10 rounded-full border px-3.5 font-cond text-base font-bold transition-colors duration-150 ${preset?.id === f.id ? 'border-kit bg-kit text-white' : 'border-line bg-paper text-ink hover:border-ink/30'}`}
+              >
+                {f.name}
+              </button>
+            ))}
           </div>
-          {showSave && (
-            <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-slate-800/50 p-3 sm:grid-cols-4">
-              <div className="flex flex-col gap-1">
-                <label>Date</label>
-                <input type="date" value={info.date} onChange={(e) => setInfo({ ...info, date: e.target.value })} />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label>Opponent</label>
-                <input value={info.opponent} placeholder="Red Lion FC" onChange={(e) => setInfo({ ...info, opponent: e.target.value })} />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label>Venue</label>
-                <select value={info.venue} onChange={(e) => setInfo({ ...info, venue: e.target.value as 'H' | 'A' })}>
-                  <option value="H">Home</option>
-                  <option value="A">Away</option>
-                </select>
-              </div>
-              <div className="flex items-end">
-                <Button variant="primary" className="w-full" onClick={save}>Save</Button>
-              </div>
-            </div>
+        </div>
+
+        <Board
+          slots={slots}
+          assignments={draft.assignments}
+          players={players}
+          bench={bench}
+          onChange={update}
+          onNotice={setNotice}
+        />
+        <p className="mx-auto mt-2 max-w-[480px] text-sm text-muted" aria-live="polite">
+          {notice || 'Drag players anywhere on the pitch. Drop one on another to swap, or off the pitch to bench them. Their role follows where you put them.'}
+        </p>
+
+        <div className="mx-auto mt-4 flex max-w-[480px] flex-wrap gap-2">
+          <Button variant="primary" onClick={() => setDraft({ assignments: autoPick(formation, available, stats).assignments })}>
+            <Wand2 size={18} /> Pick best XI
+          </Button>
+          {filled < slots.length && filled > 0 && (
+            <Button onClick={() => setDraft({ assignments: autoPick(formation, available, stats, draft.assignments).assignments })}>Fill gaps</Button>
           )}
-        </Card>
+          <Button onClick={() => usePreset(draft.formationId)} title="Put magnets back in the formation's places">
+            <RotateCcw size={17} /> Tidy up
+          </Button>
+          <Button variant="quiet" onClick={() => setDraft({ assignments: {} })} disabled={filled === 0}>
+            <Trash2 size={17} /> Clear
+          </Button>
+        </div>
+
+        <div className="mx-auto mt-6 max-w-[480px]">
+          {!saving ? (
+            <Button variant="primary" className="w-full" disabled={filled === 0} onClick={() => setSaving(true)}>Save team for a match</Button>
+          ) : (
+            <Panel title="Save team for a match">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Opponent" htmlFor="opp"><input id="opp" autoFocus value={info.opponent} placeholder="Red Lion FC" onChange={(e) => setInfo({ ...info, opponent: e.target.value })} /></Field>
+                <Field label="Date" htmlFor="date"><input id="date" type="date" value={info.date} onChange={(e) => setInfo({ ...info, date: e.target.value })} /></Field>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <Segmented label="Venue" value={info.venue} options={[['H', 'Home'], ['A', 'Away']]} onChange={(venue) => setInfo({ ...info, venue })} />
+                <div className="flex gap-2">
+                  <Button variant="quiet" onClick={() => setSaving(false)}>Cancel</Button>
+                  <Button variant="primary" onClick={save}>Save match</Button>
+                </div>
+              </div>
+            </Panel>
+          )}
+        </div>
       </div>
 
-      <div className="space-y-4">
-        <Card title="Assistant: best formations">
-          <p className="mb-3 text-xs text-slate-400">
-            Ranked by how well your available players fit each shape, plus your past results in it.
-          </p>
-          <ol className="space-y-2">
-            {suggestions.slice(0, 4).map((s, i) => (
-              <li key={s.formation.id} className={`rounded-lg border p-3 ${s.formation.id === formation.id ? 'border-emerald-600' : 'border-slate-800'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold">{i + 1}. {s.formation.name}</span>
-                  <Button
-                    className="!px-2 !py-1 text-xs"
-                    onClick={() => setDraft({ formationId: s.formation.id, assignments: s.pick.assignments })}
-                  >
-                    Use this
-                  </Button>
-                </div>
-                <ul className="mt-1 space-y-0.5 text-xs text-slate-400">
-                  {s.reasons.map((r) => <li key={r}>{r}</li>)}
-                </ul>
-              </li>
-            ))}
+      <div className="space-y-5">
+        <Panel title={<span className="flex items-center gap-2"><Sparkles size={18} className="text-kit" /> Best shapes this week</span>}>
+          <p className="-mt-1 mb-3 text-sm text-muted">Ranked by how well this week’s players fit each formation, plus your results in it.</p>
+          <ol className="divide-y divide-line">
+            {suggestions.slice(0, 4).map((s) => {
+              const current = s.formation.id === preset?.id
+              return (
+                <li key={s.formation.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-cond text-xl font-bold leading-tight">{s.formation.name}</div>
+                    <ul className="mt-0.5 space-y-0.5 text-sm text-muted">
+                      {s.reasons.map((r) => <li key={r}>{r}</li>)}
+                    </ul>
+                  </div>
+                  {current ? (
+                    <span className="mt-1 text-sm font-semibold text-kit">On the board</span>
+                  ) : (
+                    <Button size="sm" onClick={() => setDraft({ formationId: s.formation.id, shape: s.formation.slots, assignments: s.pick.assignments })}>Use</Button>
+                  )}
+                </li>
+              )
+            })}
           </ol>
-        </Card>
+        </Panel>
 
-        <Card title={`Squad · ${available.length} available`}>
-          {selSlot && <p className="mb-2 text-xs text-yellow-300">Picking for {selSlot.pos}: fit shown next to each player</p>}
-          <ul className="divide-y divide-slate-800">
+        <Panel title="Who can play" action={<span className="text-sm text-muted">{available.length} of {active.length}</span>}>
+          <ul className="-mx-1">
             {active
               .slice()
-              .sort((a, b) => Number(assigned.has(a.id)) - Number(assigned.has(b.id)) || a.name.localeCompare(b.name))
+              .sort((a, b) => (a.number ?? 99) - (b.number ?? 99))
               .map((p) => {
                 const out = draft.unavailable.includes(p.id)
-                const inSlot = slotOf(p.id)
-                const fit = selSlot ? playerFit(p, selSlot.pos) : null
                 return (
-                  <li key={p.id} className="flex items-center gap-2 py-1.5">
-                    <input type="checkbox" checked={!out} onChange={() => toggleAvailable(p.id)} title="Available" />
-                    <button
-                      type="button"
-                      disabled={out}
-                      onClick={() => clickPlayer(p.id)}
-                      className={`flex flex-1 items-center gap-2 rounded px-2 py-1 text-left text-sm disabled:line-through disabled:opacity-40
-                        ${sel?.kind === 'player' && sel.id === p.id ? 'bg-yellow-300/20 ring-1 ring-yellow-300' : 'hover:bg-slate-800'}`}
-                    >
-                      <span className="w-6 text-right text-xs text-slate-500">{p.number}</span>
-                      <span className="flex-1 truncate">{p.name}</span>
-                      <span className="text-xs text-slate-500">{p.positions.join('/')}</span>
-                      {inSlot && <span className="rounded bg-emerald-900 px-1.5 text-[10px] text-emerald-300">{formation.slots.find((s) => s.id === inSlot)!.pos}</span>}
-                      {fit != null && <span className={`rounded px-1.5 text-[10px] font-bold ${fitColor(fit)}`}>{Math.round(fit * 100)}</span>}
-                    </button>
+                  <li key={p.id}>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-[15px] font-normal text-ink hover:bg-chalk">
+                      <input type="checkbox" checked={!out} onChange={() => toggleAvailable(p.id)} />
+                      <span className="w-6 text-right font-cond font-bold text-muted">{p.number}</span>
+                      <span className={`flex-1 truncate ${out ? 'text-muted line-through' : ''}`}>{p.name}</span>
+                      <span className="text-sm text-muted">{p.positions.slice(0, 2).join(', ')}</span>
+                    </label>
                   </li>
                 )
               })}
           </ul>
-        </Card>
+        </Panel>
       </div>
     </div>
   )
+}
+
+/** Today if it's Sunday, otherwise the coming Sunday. */
+function nextSunday(): string {
+  const d = new Date()
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7))
+  return d.toLocaleDateString('en-CA')
 }

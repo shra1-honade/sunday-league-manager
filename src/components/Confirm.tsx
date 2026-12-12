@@ -32,11 +32,11 @@ export function ConfirmHost() {
   })
   if (!ask) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => close(false)}>
-      <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <p className="mb-5 text-sm text-slate-200">{ask.message}</p>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 sm:items-center" onClick={() => close(false)}>
+      <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-paper p-5 shadow-[0_20px_50px_rgba(19,32,26,.3)]" onClick={(e) => e.stopPropagation()}>
+        <p className="mb-5 text-[15px] leading-relaxed">{ask.message}</p>
         <div className="flex justify-end gap-2">
-          <Button onClick={() => close(false)}>Cancel</Button>
+          <Button variant="quiet" onClick={() => close(false)}>Cancel</Button>
           <Button autoFocus variant={ask.danger ? 'danger' : 'primary'} onClick={() => close(true)}>{ask.ok}</Button>
         </div>
       </div>

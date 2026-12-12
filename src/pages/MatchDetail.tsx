@@ -1,13 +1,31 @@
+import { ArrowLeft, Minus, Plus, Shirt, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Board } from '../components/Board'
 import { confirmDialog } from '../components/Confirm'
-import { Pitch } from '../components/Pitch'
-import { Button, Card, Empty, InsightList } from '../components/ui'
-import { getFormation } from '../lib/formations'
+import { Button, Empty, Field, InsightList, Panel, Segmented, Stepper, fmtDate, resultWord } from '../components/ui'
+import { slotsOf } from '../lib/formations'
 import { matchInsights } from '../lib/insights'
 import { resultOf } from '../lib/stats'
 import { useStore } from '../store'
 import { POSITIONS, type Match, type PlayerMatchStat, type Position } from '../types'
+
+function CardToggle({ color, on, disabled, onChange, label }: { color: 'yellow' | 'red'; on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
+  const fill = color === 'yellow' ? 'bg-[#f5c518] border-[#c99c00]' : 'bg-loss border-[#8f241b]'
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className="flex h-10 w-8 items-center justify-center rounded-md disabled:opacity-30"
+    >
+      <span className={`block h-6 w-[17px] rotate-[-8deg] rounded-[3px] border-2 transition-all duration-150 ${on ? `${fill} shadow-sm` : 'border-dashed border-line bg-paper'}`} />
+    </button>
+  )
+}
 
 export default function MatchDetail() {
   const { id } = useParams()
@@ -21,188 +39,156 @@ export default function MatchDetail() {
     [match, players, matches],
   )
 
-  if (!match) return <Empty>Match not found. <Link className="underline" to="/matches">Back to matches</Link></Empty>
+  if (!match) {
+    return <Empty title="This match isn’t here" action={<Link to="/matches"><Button>Back to matches</Button></Link>}>It may have been deleted on another device.</Empty>
+  }
 
-  const formation = getFormation(match.formationId)
+  const slots = slotsOf(match)
   const byId = new Map(players.map((p) => [p.id, p]))
   const update = (patch: Partial<Match>) => upsertMatch({ ...match, ...patch })
   const updateStat = (pid: string, patch: Partial<PlayerMatchStat>) =>
     update({ stats: match.stats.map((s) => (s.playerId === pid ? { ...s, ...patch } : s)) })
   const notInSquad = players.filter((p) => !match.stats.some((s) => s.playerId === p.id))
-
-  const num = (v: string) => Math.max(0, parseInt(v || '0', 10) || 0)
+  const played = match.status === 'played'
+  const res = resultOf(match)
+  const scorerGoals = match.stats.reduce((a, s) => a + s.goals, 0)
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to="/matches" className="text-sm text-slate-400 hover:text-slate-200">← Matches</Link>
-        <div className="ml-auto flex gap-2">
-          <Button onClick={() => { setDraft({ formationId: match.formationId, assignments: { ...match.lineup } }); navigate('/tactics') }}>
-            Open lineup in Tactics
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-2">
+        <Link to="/matches" className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 font-semibold text-kit hover:bg-kit-wash">
+          <ArrowLeft size={18} /> Matches
+        </Link>
+        <div className="flex gap-1">
+          <Button size="sm" variant="quiet" onClick={() => { setDraft({ formationId: match.formationId, shape: slots, assignments: { ...match.lineup } }); navigate('/tactics') }}>
+            <Shirt size={16} /> Edit team on board
           </Button>
-          <Button variant="danger" onClick={() => confirmDialog('Delete this match and its stats?', { ok: 'Delete', danger: true }).then((ok) => { if (ok) { removeMatch(match.id); navigate('/matches') } })}>
-            Delete
+          <Button size="sm" variant="quiet" className="!text-loss hover:!bg-loss/5" aria-label="Delete match"
+            onClick={() => confirmDialog('Delete this match and everyone’s stats from it?', { ok: 'Delete match', danger: true }).then((ok) => { if (ok) { removeMatch(match.id); navigate('/matches') } })}>
+            <Trash2 size={16} />
           </Button>
         </div>
       </div>
 
-      <Card title="Result">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-          <div className="flex flex-col gap-1">
-            <label>Date</label>
-            <input type="date" value={match.date} onChange={(e) => update({ date: e.target.value })} />
-          </div>
-          <div className="col-span-2 flex flex-col gap-1">
-            <label>Opponent</label>
-            <input value={match.opponent} placeholder="Opponent" onChange={(e) => update({ opponent: e.target.value })} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label>Venue</label>
-            <select value={match.venue} onChange={(e) => update({ venue: e.target.value as 'H' | 'A' })}>
-              <option value="H">Home</option>
-              <option value="A">Away</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label>Score (us – them)</label>
-            <div className="flex items-center gap-1">
-              <input type="number" min={0} className="w-14" value={match.goalsFor} onChange={(e) => update({ goalsFor: num(e.target.value) })} />
-              <span>–</span>
-              <input type="number" min={0} className="w-14" value={match.goalsAgainst} onChange={(e) => update({ goalsAgainst: num(e.target.value) })} />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label>Status</label>
-            <select value={match.status} onChange={(e) => update({ status: e.target.value as Match['status'] })}>
-              <option value="planned">Planned</option>
-              <option value="played">Played</option>
-            </select>
-          </div>
+      {/* Scoreboard */}
+      <section className="rounded-2xl border border-line bg-paper p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Segmented label="Status" value={match.status} options={[['planned', 'Planned'], ['played', 'Played']]} onChange={(status) => update({ status })} />
+          <Segmented label="Venue" value={match.venue} options={[['H', 'Home'], ['A', 'Away']]} onChange={(venue) => update({ venue })} />
         </div>
-        {match.status === 'played' && (
-          <p className="mt-3 text-lg font-bold">
-            {resultOf(match) === 'W' ? 'Win' : resultOf(match) === 'D' ? 'Draw' : 'Defeat'} {match.goalsFor}–{match.goalsAgainst}
-            <span className="ml-2 text-sm font-normal text-slate-400">in {formation.name}</span>
-          </p>
-        )}
-      </Card>
+        <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <Field label="Opponent" htmlFor="opp"><input id="opp" value={match.opponent} placeholder="Who are you playing?" onChange={(e) => update({ opponent: e.target.value })} /></Field>
+          <Field label="Date" htmlFor="date"><input id="date" type="date" value={match.date} onChange={(e) => update({ date: e.target.value })} /></Field>
+        </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="Player stats">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-slate-400">
-                <tr>
-                  <th className="py-1">Player</th>
-                  <th>Played</th>
-                  <th>Pos</th>
-                  <th>G</th>
-                  <th>A</th>
-                  <th>Rating</th>
-                  <th title="Yellow / Red">Cards</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {match.stats.map((s) => {
-                  const p = byId.get(s.playerId)
-                  const played = s.started || s.pos !== null
-                  return (
-                    <tr key={s.playerId} className={played ? '' : 'opacity-50'}>
-                      <td className="py-1.5 pr-2">
-                        <span className="font-medium">{p?.name ?? 'Removed player'}</span>
-                        {!s.started && <span className="ml-1 text-[10px] text-slate-500">SUB</span>}
-                      </td>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={played}
-                          disabled={s.started}
-                          onChange={(e) => updateStat(s.playerId, { pos: e.target.checked ? (p?.positions[0] ?? 'CM') : null })}
-                          title={s.started ? 'Started' : 'Came on'}
-                        />
-                      </td>
-                      <td>
-                        <select
-                          value={s.pos ?? ''}
-                          disabled={!played}
-                          onChange={(e) => updateStat(s.playerId, { pos: (e.target.value || null) as Position | null })}
-                          className="!px-1"
-                        >
-                          {!played && <option value="">–</option>}
-                          {POSITIONS.map((pos) => <option key={pos}>{pos}</option>)}
-                        </select>
-                      </td>
-                      <td><input type="number" min={0} className="w-12 !px-1" disabled={!played} value={s.goals} onChange={(e) => updateStat(s.playerId, { goals: num(e.target.value) })} /></td>
-                      <td><input type="number" min={0} className="w-12 !px-1" disabled={!played} value={s.assists} onChange={(e) => updateStat(s.playerId, { assists: num(e.target.value) })} /></td>
-                      <td>
-                        <select
-                          value={s.rating ?? ''}
-                          disabled={!played}
-                          onChange={(e) => updateStat(s.playerId, { rating: e.target.value ? Number(e.target.value) : undefined })}
-                          className="!px-1"
-                        >
-                          <option value="">–</option>
-                          {Array.from({ length: 10 }, (_, i) => i + 1).map((r) => <option key={r}>{r}</option>)}
-                        </select>
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <input type="checkbox" className="!accent-yellow-400" checked={!!s.yellow} disabled={!played} onChange={(e) => updateStat(s.playerId, { yellow: e.target.checked })} />{' '}
-                        <input type="checkbox" className="!accent-red-500" checked={!!s.red} disabled={!played} onChange={(e) => updateStat(s.playerId, { red: e.target.checked })} />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+        {played ? (
+          <div className="mt-6">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
+              <ScoreSide label="Us" value={match.goalsFor} onChange={(goalsFor) => update({ goalsFor })} />
+              <span className="pt-8 font-cond text-4xl font-bold text-line">–</span>
+              <ScoreSide label={match.opponent || 'Them'} value={match.goalsAgainst} onChange={(goalsAgainst) => update({ goalsAgainst })} />
+            </div>
+            <p className="mt-4 text-center text-lg font-semibold">
+              <span className={res === 'W' ? 'text-win' : res === 'L' ? 'text-loss' : 'text-muted'}>{resultWord(res)}</span>
+              <span className="text-muted"> in a {match.formationId}, {fmtDate(match.date)}</span>
+            </p>
           </div>
+        ) : (
+          <p className="mt-5 rounded-xl bg-chalk px-4 py-3 text-muted">After the game, switch to <strong className="text-ink">Played</strong> to enter the score and how everyone did.</p>
+        )}
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+        <Panel flush title="Players" action={played && scorerGoals !== match.goalsFor ? <span className="text-sm font-medium text-bib">{scorerGoals} of {match.goalsFor} goals have a scorer</span> : undefined}>
+          <ul className="divide-y divide-line border-t border-line">
+            {match.stats.map((s) => {
+              const p = byId.get(s.playerId)
+              const on = s.started || s.pos !== null
+              return (
+                <li key={s.playerId} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5 xl:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] ${on ? '' : 'bg-chalk/60'}`}>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="w-6 text-right font-cond text-lg font-bold text-muted">{p?.number}</span>
+                    <div className="min-w-0">
+                      <div className={`truncate font-semibold ${on ? '' : 'text-muted'}`}>{p?.name ?? 'Former player'}</div>
+                      <div className="text-xs text-muted">{s.started ? 'Started' : on ? 'Came on' : 'Sub, didn’t play'}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 justify-self-end">
+                    {!s.started && (
+                      <label className="flex min-h-10 items-center gap-2 text-sm text-ink">
+                        <input type="checkbox" checked={on} onChange={(e) => updateStat(s.playerId, { pos: e.target.checked ? (p?.positions[0] ?? 'CM') : null })} />
+                        <span className="hidden sm:inline">Played</span>
+                      </label>
+                    )}
+                    <select aria-label={`${p?.name} position`} value={s.pos ?? ''} disabled={!on} onChange={(e) => updateStat(s.playerId, { pos: (e.target.value || null) as Position | null })} className="!w-[78px] !px-2 font-cond font-bold">
+                      {!on && <option value="">–</option>}
+                      {POSITIONS.map((pos) => <option key={pos}>{pos}</option>)}
+                    </select>
+                  </div>
+                  {played && on && (
+                    <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 xl:col-span-3 xl:justify-self-end">
+                      <span className="flex items-center gap-1.5 text-sm text-muted">Goals <Stepper label="goals" value={s.goals} onChange={(goals) => updateStat(s.playerId, { goals })} /></span>
+                      <span className="flex items-center gap-1.5 text-sm text-muted">Assists <Stepper label="assists" value={s.assists} onChange={(assists) => updateStat(s.playerId, { assists })} /></span>
+                      <select aria-label={`${p?.name} rating`} value={s.rating ?? ''} onChange={(e) => updateStat(s.playerId, { rating: e.target.value ? Number(e.target.value) : undefined })} className="!w-[96px]">
+                        <option value="">Rate…</option>
+                        {Array.from({ length: 10 }, (_, i) => 10 - i).map((r) => <option key={r} value={r}>{r} / 10</option>)}
+                      </select>
+                      <span className="flex">
+                        <CardToggle color="yellow" label="Yellow card" on={!!s.yellow} onChange={(yellow) => updateStat(s.playerId, { yellow })} />
+                        <CardToggle color="red" label="Red card" on={!!s.red} onChange={(red) => updateStat(s.playerId, { red })} />
+                      </span>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
           {notInSquad.length > 0 && (
-            <div className="mt-3 flex gap-2">
-              <select value={addId} onChange={(e) => setAddId(e.target.value)}>
+            <div className="flex gap-2 border-t border-line px-4 py-3 sm:px-5">
+              <select aria-label="Add a player who turned up late" value={addId} onChange={(e) => setAddId(e.target.value)}>
                 <option value="">Add a late arrival…</option>
                 {notInSquad.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-              <Button
-                disabled={!addId}
-                onClick={() => {
-                  update({ stats: [...match.stats, { playerId: addId, pos: null, started: false, goals: 0, assists: 0 }] })
-                  setAddId('')
-                }}
-              >
-                Add
-              </Button>
+              <Button disabled={!addId} onClick={() => { update({ stats: [...match.stats, { playerId: addId, pos: null, started: false, goals: 0, assists: 0 }] }); setAddId('') }}>Add</Button>
             </div>
           )}
-        </Card>
+        </Panel>
 
-        <div className="space-y-4">
-          <Card title="Lineup">
-            <Pitch formation={formation} assignments={match.lineup} players={players} />
-          </Card>
-        </div>
+        <Panel title="Starting line-up">
+          <Board slots={slots} assignments={match.lineup} players={players} size="sm" />
+        </Panel>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Manager's review">
+      <div className="grid gap-6 md:grid-cols-2 md:items-start">
+        <Panel title="How it went">
+          {played ? <InsightList items={insights} /> : <p className="text-muted">The review appears once the match is marked Played.</p>}
+        </Panel>
+        <Panel title="Your notes">
           <div className="space-y-3">
             {([
               ['whatWorked', 'What worked'],
-              ['toImprove', 'What to improve'],
-              ['notes', 'Other notes (pitch, ref, weather…)'],
+              ['toImprove', 'What to work on'],
+              ['notes', 'Anything else (pitch, ref, weather)'],
             ] as const).map(([key, label]) => (
-              <div key={key} className="flex flex-col gap-1">
-                <label>{label}</label>
-                <textarea rows={2} value={match[key]} onChange={(e) => update({ [key]: e.target.value })} />
-              </div>
+              <Field key={key} label={label} htmlFor={key}>
+                <textarea id={key} rows={2} value={match[key]} onChange={(e) => update({ [key]: e.target.value })} />
+              </Field>
             ))}
           </div>
-        </Card>
-        <Card title="Assistant: match review">
-          {match.status === 'played' ? (
-            <InsightList items={insights} />
-          ) : (
-            <p className="text-sm text-slate-400">Set the status to Played and enter the score to get a review.</p>
-          )}
-        </Card>
+        </Panel>
+      </div>
+    </div>
+  )
+}
+
+function ScoreSide({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-1">
+      <span className="max-w-full truncate text-sm font-semibold text-muted">{label}</span>
+      <span className="font-cond text-6xl font-bold leading-none sm:text-7xl" aria-live="polite">{value}</span>
+      <div className="mt-1 flex gap-2">
+        <button type="button" aria-label={`${label}: one goal fewer`} disabled={value <= 0} onClick={() => onChange(value - 1)} className="flex h-11 w-11 items-center justify-center rounded-full border border-line text-muted hover:bg-chalk disabled:opacity-30"><Minus size={20} /></button>
+        <button type="button" aria-label={`${label}: one more goal`} onClick={() => onChange(value + 1)} className="flex h-11 w-11 items-center justify-center rounded-full border border-kit/40 text-kit hover:bg-kit-wash"><Plus size={20} /></button>
       </div>
     </div>
   )

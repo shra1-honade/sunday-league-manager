@@ -152,7 +152,7 @@ export function suggestFormations(
     const score = 0.75 * pick.strength + 0.25 * (adjustedPpg / 3)
 
     const reasons: string[] = []
-    reasons.push(`Squad fit ${Math.round(pick.avgFit * 100)}% · strength ${Math.round(pick.strength * 100)}`)
+    reasons.push(`Players fit their positions ${Math.round(pick.avgFit * 100)}%`)
     const misfits = formation.slots
       .map((s) => ({ s, p: byId.get(pick.assignments[s.id] ?? '') }))
       .filter((x) => x.p && playerFit(x.p, x.s.pos) < 0.7)
@@ -165,10 +165,10 @@ export function suggestFormations(
     if (empty) reasons.push(`Short by ${empty} player${empty > 1 ? 's' : ''}`)
     if (record) {
       reasons.push(
-        `Record ${record.w}W ${record.d}D ${record.l}L · ${record.ppg.toFixed(2)} ppg · ${record.gf}–${record.ga}`,
+        `Won ${record.w}, drew ${record.d}, lost ${record.l}: ${record.ppg.toFixed(2)} points a game`,
       )
     } else {
-      reasons.push('Not tried yet')
+      reasons.push('Not tried yet this season')
     }
     return { formation, pick, record, adjustedPpg, score, reasons }
   })

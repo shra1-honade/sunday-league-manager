@@ -1,5 +1,5 @@
 import type { Match, Player } from '../types'
-import { getFormation } from './formations'
+import { asFormation, slotsOf } from './formations'
 import { playerFit } from './positions'
 import { average, formationRecords, playedMatches, playerStats, resultOf } from './stats'
 
@@ -12,7 +12,7 @@ export interface Insight {
 export function matchInsights(match: Match, players: Player[], matches: Match[]): Insight[] {
   const out: Insight[] = []
   const byId = new Map(players.map((p) => [p.id, p]))
-  const formation = getFormation(match.formationId)
+  const formation = asFormation(slotsOf(match))
   const res = resultOf(match)
   const records = formationRecords(matches)
   const rec = records.get(match.formationId)
@@ -21,7 +21,7 @@ export function matchInsights(match: Match, players: Player[], matches: Match[])
   if (rec) {
     out.push({
       tone: res === 'W' ? 'good' : res === 'L' ? 'warn' : 'info',
-      text: `${formation.name} is now ${rec.w}W ${rec.d}D ${rec.l}L (${rec.ppg.toFixed(2)} ppg, ${rec.gf} scored / ${rec.ga} conceded).`,
+      text: `${formation.name} is now ${rec.w}W ${rec.d}D ${rec.l}L (${rec.ppg.toFixed(2)} points a game, ${rec.gf} scored / ${rec.ga} conceded).`,
     })
   }
 
@@ -93,7 +93,7 @@ export function matchInsights(match: Match, players: Player[], matches: Match[])
   if (best && rec && best[0] !== match.formationId && best[1].ppg - rec.ppg >= 0.5) {
     out.push({
       tone: 'info',
-      text: `${best[0]} is your best shape so far (${best[1].ppg.toFixed(2)} ppg over ${best[1].p} games).`,
+      text: `${best[0]} is your best shape so far (${best[1].ppg.toFixed(2)} points a game over ${best[1].p} games).`,
     })
   }
 
@@ -118,6 +118,12 @@ export function teamTrends(matches: Match[]): Insight[] {
     out.push({ tone: 'good', text: `Attack firing: ${gfRecent.toFixed(1)} goals/game in last 3.` })
   if (gfAll - gfRecent >= 0.75)
     out.push({ tone: 'warn', text: `Goals drying up: ${gfRecent.toFixed(1)}/game in last 3 vs ${gfAll.toFixed(1)} overall.` })
+
+  const shapes = [...formationRecords(matches).entries()].filter(([, r]) => r.p >= 3).sort((a, b) => b[1].ppg - a[1].ppg)
+  if (shapes.length >= 2) {
+    const [best, worst] = [shapes[0], shapes[shapes.length - 1]]
+    out.push({ tone: 'info', text: `${best[0]} is your best shape: ${best[1].ppg.toFixed(2)} points a game over ${best[1].p} games, against ${worst[1].ppg.toFixed(2)} in ${worst[0]}.` })
+  }
 
   let streak = 0
   for (let i = played.length - 1; i >= 0 && resultOf(played[i]) !== 'L'; i--) streak++

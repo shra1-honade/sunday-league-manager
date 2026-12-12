@@ -1,14 +1,63 @@
 @import "tailwindcss";
 
-@layer base {
-  input, select, textarea {
-    @apply rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 outline-none focus:border-emerald-500;
-  }
-  input[type='checkbox'] { @apply h-4 w-4 accent-emerald-500 p-0; }
-  label { @apply text-xs text-slate-400; }
+@theme {
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-cond: "Barlow Semi Condensed", "Barlow", ui-sans-serif, sans-serif;
+
+  --color-chalk: #f3f5f1;      /* page ground: line-marking chalk, cool not cream */
+  --color-paper: #ffffff;      /* panels */
+  --color-line: #d8ded7;       /* hairlines */
+  --color-ink: #13201a;        /* text */
+  --color-muted: #59675e;      /* secondary text (4.9:1 on paper) */
+
+  --color-pitch: #2f7d42;
+  --color-pitch-alt: #2a7139;
+  --color-frame: #cfd5d1;      /* board's aluminium frame */
+
+  --color-kit: #1c4ed1;        /* home kit royal blue: magnets + primary actions */
+  --color-kit-deep: #12368f;
+  --color-kit-wash: #e8eefc;
+
+  --color-bib: #e1621a;        /* training-bib orange: warnings */
+  --color-sun: #ffd23f;        /* selection highlight on the board */
+
+  --color-win: #1d8247;
+  --color-draw: #7d877f;
+  --color-loss: #cc3a2e;
+
+  --color-fit-good: #1d8247;
+  --color-fit-ok: #f2b632;
+  --color-fit-poor: #d4511a;
 }
 
-.pitch {
-  background:
-    repeating-linear-gradient(0deg, #14532d 0 10%, #166534 10% 20%);
+@layer base {
+  html { color-scheme: light; background: var(--color-chalk); -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-chalk font-sans text-[15px] leading-normal text-ink antialiased; font-variant-numeric: tabular-nums; }
+  ::selection { background: var(--color-kit-wash); color: var(--color-kit-deep); }
+  h1, h2, h3 { @apply font-cond font-bold tracking-[-0.01em] text-balance; }
+  input:not([type='checkbox']):not([type='radio']), select, textarea {
+    @apply w-full rounded-lg border border-line bg-paper px-3 py-2 text-base text-ink outline-none transition-colors duration-150 placeholder:text-muted/70;
+    min-height: 44px;
+  }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { @apply border-kit ring-2 ring-kit/25; }
+  input:disabled, select:disabled { @apply bg-chalk text-muted; }
+  input[type='checkbox'] { @apply h-5 w-5 accent-kit; }
+  label { @apply text-sm font-medium text-muted; }
+  :focus-visible { outline: 2px solid var(--color-kit); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+}
+
+/* A round fridge-magnet in the home kit: domed blue, white number. */
+.magnet {
+  background: radial-gradient(circle at 35% 30%, #4f7cf0 0%, var(--color-kit) 45%, var(--color-kit-deep) 100%);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .18), 0 4px 8px rgba(0, 0, 0, .25), inset 0 -2px 3px rgba(0, 0, 0, .25);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .35);
+}
+
+/* The board itself: brushed-aluminium frame around a printed pitch. */
+.board-frame {
+  padding: 8px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #e3e7e4, var(--color-frame));
+  box-shadow: 0 1px 0 #fff inset, 0 1px 2px rgba(19, 32, 26, .12), 0 8px 24px rgba(19, 32, 26, .10);
 }

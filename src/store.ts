@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Assignments, Match, Player, PlayerMatchStat } from './types'
-import { getFormation } from './lib/formations'
+import type { Assignments, Match, Player, PlayerMatchStat, Slot } from './types'
+import { shapeLabel, slotsOf } from './lib/formations'
 
 export function uid(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -10,7 +10,10 @@ export function uid(): string {
 }
 
 export interface Draft {
+  /** Preset the board started from (label is recomputed from `shape`). */
   formationId: string
+  /** Free-form magnet positions; falls back to the preset's slots. */
+  shape?: Slot[]
   assignments: Assignments
   /** Players marked unavailable for the next game. */
   unavailable: string[]
@@ -42,9 +45,8 @@ export const EMPTY: AppData = {
 }
 
 /** Build the initial per-player stat rows from a lineup. */
-export function statsFromLineup(formationId: string, lineup: Assignments, bench: string[]): PlayerMatchStat[] {
-  const f = getFormation(formationId)
-  const starters: PlayerMatchStat[] = f.slots
+export function statsFromLineup(slots: Slot[], lineup: Assignments, bench: string[]): PlayerMatchStat[] {
+  const starters: PlayerMatchStat[] = slots
     .filter((s) => lineup[s.id])
     .map((s) => ({ playerId: lineup[s.id]!, pos: s.pos, started: true, goals: 0, assists: 0 }))
   const subs: PlayerMatchStat[] = bench.map((id) => ({
@@ -81,16 +83,18 @@ export const useStore = create<AppData & Actions>()(
         const bench = players
           .filter((p) => p.active && !draft.unavailable.includes(p.id) && !inXI.has(p.id))
           .map((p) => p.id)
+        const slots = slotsOf(draft)
         const match: Match = {
           id: uid(),
           ...info,
           status: 'planned',
-          formationId: draft.formationId,
+          formationId: shapeLabel(slots),
+          shape: slots,
           lineup: { ...draft.assignments },
           bench,
           goalsFor: 0,
           goalsAgainst: 0,
-          stats: statsFromLineup(draft.formationId, draft.assignments, bench),
+          stats: statsFromLineup(slots, draft.assignments, bench),
           notes: '',
           whatWorked: '',
           toImprove: '',

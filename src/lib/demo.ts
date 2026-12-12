@@ -46,7 +46,7 @@ export function demoData(): AppData {
     const available = players.filter((p) => !unavailable.has(p.id))
     const pick = autoPick(formation, available)
     const bench = pick.bench.slice(0, 4)
-    const stats = statsFromLineup(fid, pick.assignments, bench)
+    const stats = statsFromLineup(formation.slots, pick.assignments, bench)
     const style = fid === '3-5-2' ? -0.8 : fid === '4-3-3' ? 0.3 : 0.2
     const gf = Math.max(0, Math.round(r() * 3.5 + style))
     const ga = Math.max(0, Math.round(r() * 3 - style * 0.8))
