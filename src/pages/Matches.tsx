@@ -14,7 +14,7 @@ export default function Matches() {
     const bench = players.filter((p) => p.active && !draft.unavailable.includes(p.id) && !inXI.has(p.id)).map((p) => p.id)
     const m: Match = {
       id: uid(),
-      date: new Date().toISOString().slice(0, 10),
+      date: new Date().toLocaleDateString('en-CA'),
       opponent: '',
       venue: 'H',
       status: 'played',

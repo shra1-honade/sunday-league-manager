@@ -1,4 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
+import { ConfirmHost } from './components/Confirm'
+import { useSync, type SyncStatus } from './sync'
 import Dashboard from './pages/Dashboard'
 import MatchDetail from './pages/MatchDetail'
 import Matches from './pages/Matches'
@@ -16,7 +18,23 @@ const NAV = [
   ['/settings', 'Settings'],
 ] as const
 
+const DOT: Record<SyncStatus, string> = {
+  local: 'bg-slate-500', connecting: 'bg-sky-400 animate-pulse', saved: 'bg-emerald-400',
+  saving: 'bg-amber-400 animate-pulse', offline: 'bg-red-500', readonly: 'bg-slate-400', error: 'bg-red-500',
+}
+
+function SyncPill() {
+  const { status, message } = useSync()
+  return (
+    <span className="ml-auto flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-400" title={message} aria-live="polite">
+      <span className={`h-2 w-2 rounded-full ${DOT[status]}`} />
+      <span className="hidden sm:inline">{message}</span>
+    </span>
+  )
+}
+
 export default function App() {
+  const status = useSync((s) => s.status)
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
@@ -36,9 +54,16 @@ export default function App() {
               </NavLink>
             ))}
           </nav>
+          <SyncPill />
         </div>
+        {(status === 'offline' || status === 'error' || status === 'readonly') && (
+          <div className="bg-red-950/80 px-4 py-1.5 text-center text-xs text-red-200">{useSync.getState().message}</div>
+        )}
       </header>
       <main className="mx-auto max-w-6xl p-4">
+        {status === 'connecting' ? (
+          <div className="py-24 text-center text-slate-400">Loading your team…</div>
+        ) : (
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/tactics" element={<Tactics />} />
@@ -48,7 +73,9 @@ export default function App() {
           <Route path="/stats" element={<Stats />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>
+        )}
       </main>
+      <ConfirmHost />
     </div>
   )
 }

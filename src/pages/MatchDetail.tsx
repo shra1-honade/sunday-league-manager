@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { confirmDialog } from '../components/Confirm'
 import { Pitch } from '../components/Pitch'
 import { Button, Card, Empty, InsightList } from '../components/ui'
 import { getFormation } from '../lib/formations'
@@ -39,7 +40,7 @@ export default function MatchDetail() {
           <Button onClick={() => { setDraft({ formationId: match.formationId, assignments: { ...match.lineup } }); navigate('/tactics') }}>
             Open lineup in Tactics
           </Button>
-          <Button variant="danger" onClick={() => { if (confirm('Delete this match?')) { removeMatch(match.id); navigate('/matches') } }}>
+          <Button variant="danger" onClick={() => confirmDialog('Delete this match and its stats?', { ok: 'Delete', danger: true }).then((ok) => { if (ok) { removeMatch(match.id); navigate('/matches') } })}>
             Delete
           </Button>
         </div>

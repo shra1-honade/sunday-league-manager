@@ -16,7 +16,7 @@ export default function Tactics() {
   const navigate = useNavigate()
   const [sel, setSel] = useState<Sel>(null)
   const [showSave, setShowSave] = useState(false)
-  const [info, setInfo] = useState({ date: new Date().toISOString().slice(0, 10), opponent: '', venue: 'H' as 'H' | 'A' })
+  const [info, setInfo] = useState({ date: new Date().toLocaleDateString('en-CA'), opponent: '', venue: 'H' as 'H' | 'A' })
 
   const formation = getFormation(draft.formationId)
   const stats = useMemo(() => playerStats(players, matches), [players, matches])

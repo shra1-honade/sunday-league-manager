@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { confirmDialog } from '../components/Confirm'
 import { Button, Card, Empty } from '../components/ui'
 import { POSITION_LABEL } from '../lib/positions'
 import { playerStats } from '../lib/stats'
@@ -128,7 +129,7 @@ export default function Squad() {
                     <td className="tabular-nums">{s?.avgRating?.toFixed(1) ?? '–'}</td>
                     <td className="whitespace-nowrap text-right">
                       <Button className="!px-2 !py-1 text-xs" onClick={() => setEditing(p)}>Edit</Button>{' '}
-                      <Button variant="danger" className="!px-2 !py-1 text-xs" onClick={() => confirm(`Remove ${p.name}? Their match history stays but shows as "Removed player". Tip: untick "Active" instead to keep stats.`) && removePlayer(p.id)}>✕</Button>
+                      <Button variant="danger" className="!px-2 !py-1 text-xs" onClick={() => confirmDialog(`Remove ${p.name}? Their match history will show as "Removed player". Tip: untick "Active" instead to keep their stats.`, { ok: 'Remove', danger: true }).then((ok) => ok && removePlayer(p.id))}>✕</Button>
                     </td>
                   </tr>
                 )
