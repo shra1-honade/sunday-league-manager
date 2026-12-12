@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@layer base {
+  input, select, textarea {
+    @apply rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 outline-none focus:border-emerald-500;
+  }
+  input[type='checkbox'] { @apply h-4 w-4 accent-emerald-500 p-0; }
+  label { @apply text-xs text-slate-400; }
+}
+
+.pitch {
+  background:
+    repeating-linear-gradient(0deg, #14532d 0 10%, #166534 10% 20%);
+}
