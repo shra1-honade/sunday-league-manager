@@ -50,3 +50,29 @@ describe('small-sided formats', () => {
     expect(r.bench).toHaveLength(players.length - 7)
   })
 })
+
+import { lineupText, matchHeading, whatsappLink } from './share'
+import { getFormation as gf } from './formations'
+
+describe('share text', () => {
+  it('writes the team line by line for WhatsApp', () => {
+    const f = gf('2-3-1', 7)
+    const players = f.slots.map((s, i) => ({ id: `p${i}`, name: `Player ${s.pos}${i}`, number: i + 1, positions: [s.pos], rating: 6, foot: 'R' as const, active: true }))
+    const assignments = Object.fromEntries(f.slots.map((s, i) => [s.id, `p${i}`]))
+    const sub = { ...players[0], id: 'sub', name: 'Sam Sub', number: 12 }
+    const text = lineupText({ teamName: 'Old Boys', heading: matchHeading('2026-12-13', 'Kings Arms', 'A'), formation: '2-3-1', slots: f.slots, assignments, players, subs: [sub], unavailable: [] })
+    const lines = text.split('\n')
+    expect(lines[0]).toBe('*Old Boys*')
+    expect(lines[1]).toMatch(/13 Dec, away at Kings Arms$/)
+    expect(lines[2]).toBe('Formation: *2-3-1*')
+    expect(text).toMatch(/^Keeper: 1 Player GK0$/m)
+    expect(text.match(/^Defence: (.*)$/m)![1].split(', ')).toHaveLength(2)
+    expect(text.match(/^Midfield: (.*)$/m)![1].split(', ')).toHaveLength(3)
+    expect(text).toMatch(/^Subs: 12 Sam Sub$/m)
+    expect(text).not.toMatch(/Not available/)
+    expect(whatsappLink(text)).toMatch(/^https:\/\/wa\.me\/\?text=\*Old%20Boys\*%0A/)
+  })
+  it('falls back to a date heading without an opponent', () => {
+    expect(matchHeading('2026-12-13')).toMatch(/^Team for Sun 13 Dec$/)
+  })
+})

@@ -1,11 +1,13 @@
-import { ArrowLeft, Minus, Plus, Shirt, Trash2 } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, Share2, Shirt, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Board } from '../components/Board'
 import { confirmDialog } from '../components/Confirm'
+import { ShareSheet } from '../components/ShareSheet'
 import { Button, Empty, Field, InsightList, Panel, Segmented, Stepper, fmtDate, resultWord } from '../components/ui'
 import { slotsOf } from '../lib/formations'
 import { matchInsights } from '../lib/insights'
+import { matchHeading, type SheetInput } from '../lib/share'
 import { resultOf } from '../lib/stats'
 import { useStore } from '../store'
 import { POSITIONS, type Match, type PlayerMatchStat, type Position } from '../types'
@@ -33,11 +35,29 @@ export default function MatchDetail() {
   const { matches, players, upsertMatch, removeMatch, setDraft } = useStore()
   const match = matches.find((m) => m.id === id)
   const [addId, setAddId] = useState('')
+  const [sharing, setSharing] = useState(false)
+  const teamName = useStore((s) => s.teamName)
 
   const insights = useMemo(
     () => (match && match.status === 'played' ? matchInsights(match, players, matches) : []),
     [match, players, matches],
   )
+
+  const sheet = useMemo<SheetInput | null>(() => {
+    if (!sharing || !match) return null
+    const byId = new Map(players.map((p) => [p.id, p]))
+    const pick = (ids: string[]) => ids.map((i) => byId.get(i)).filter((p): p is NonNullable<typeof p> => !!p).sort((a, b) => (a.number ?? 99) - (b.number ?? 99))
+    return {
+      teamName: teamName || 'Our team',
+      heading: matchHeading(match.date, match.opponent, match.venue),
+      formation: match.formationId,
+      slots: slotsOf(match),
+      assignments: match.lineup,
+      players,
+      subs: pick(match.bench),
+      unavailable: [],
+    }
+  }, [sharing, match, players, teamName])
 
   if (!match) {
     return <Empty title="This match isn’t here" action={<Link to="/matches"><Button>Back to matches</Button></Link>}>It may have been deleted on another device.</Empty>
@@ -154,8 +174,11 @@ export default function MatchDetail() {
           )}
         </Panel>
 
-        <Panel title="Starting line-up">
+        <Panel title="Starting line-up" action={
+          <Button size="sm" variant="quiet" onClick={() => setSharing((v) => !v)} aria-expanded={sharing}><Share2 size={16} /> Share team</Button>
+        }>
           <Board slots={slots} assignments={match.lineup} players={players} size="sm" />
+          {sheet && <div className="mt-4"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
         </Panel>
       </div>
 

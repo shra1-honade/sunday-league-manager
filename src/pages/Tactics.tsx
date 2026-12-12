@@ -1,9 +1,11 @@
-import { RotateCcw, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { RotateCcw, Share2, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Board } from '../components/Board'
+import { ShareSheet } from '../components/ShareSheet'
 import { Button, Empty, Field, Panel, Segmented } from '../components/ui'
-import { asFormation, formatLabel, formationsFor, getFormation, presetOf, slotsOf } from '../lib/formations'
+import { asFormation, formatLabel, formationsFor, getFormation, presetOf, shapeLabel, slotsOf } from '../lib/formations'
+import { matchHeading, type SheetInput } from '../lib/share'
 import { autoPick, evaluate, reshape, suggestFormations } from '../lib/lineup'
 import { playerStats } from '../lib/stats'
 import { useStore } from '../store'
@@ -15,6 +17,8 @@ export default function Tactics() {
   const navigate = useNavigate()
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const teamName = useStore((s) => s.teamName)
   const [info, setInfo] = useState({ date: nextSunday(), opponent: '', venue: 'H' as 'H' | 'A' })
 
   const slots = slotsOf(draft)
@@ -28,6 +32,23 @@ export default function Tactics() {
   const suggestions = useMemo(() => suggestFormations(available, players, matches, format), [available, players, matches, format])
   const { strength, avgFit } = evaluate(formation, draft.assignments, players, stats)
   const filled = slots.filter((s) => draft.assignments[s.id]).length
+
+  const sheet = useMemo<SheetInput | null>(() => {
+    if (!sharing) return null
+    const today = new Date().toLocaleDateString('en-CA')
+    const next = matches.filter((m) => m.status === 'planned' && m.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0]
+    const byId = new Map(players.map((p) => [p.id, p]))
+    return {
+      teamName: teamName || 'Our team',
+      heading: next ? matchHeading(next.date, next.opponent, next.venue) : matchHeading(nextSunday()),
+      formation: preset?.name ?? shapeLabel(slots),
+      slots,
+      assignments: draft.assignments,
+      players,
+      subs: bench,
+      unavailable: draft.unavailable.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p && p.active),
+    }
+  }, [sharing, draft, players, matches, teamName])
 
   const update = (shape: Slot[], assignments: Assignments) => { setNotice(''); setDraft({ shape, assignments }) }
 
@@ -124,7 +145,12 @@ export default function Tactics() {
 
         <div className="mx-auto mt-6 max-w-[480px]">
           {!saving ? (
-            <Button variant="primary" className="w-full" disabled={filled === 0} onClick={() => setSaving(true)}>Save team for a match</Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="primary" disabled={filled === 0} onClick={() => setSaving(true)}>Save for a match</Button>
+              <Button disabled={filled === 0} onClick={() => setSharing((v) => !v)} aria-expanded={sharing}>
+                <Share2 size={17} /> Share team
+              </Button>
+            </div>
           ) : (
             <Panel title="Save team for a match">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -140,6 +166,7 @@ export default function Tactics() {
               </div>
             </Panel>
           )}
+          {sheet && filled > 0 && <div className="mt-4"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
         </div>
       </div>
 
