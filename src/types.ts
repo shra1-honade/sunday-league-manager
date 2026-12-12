@@ -76,3 +76,7 @@ export interface Match {
 }
 
 export type Result = 'W' | 'D' | 'L'
+
+/** Players per side, goalkeeper included. */
+export type Format = 7 | 9 | 11
+export const FORMATS: Format[] = [11, 9, 7]

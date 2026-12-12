@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
 import { confirmDialog } from '../components/Confirm'
-import { Button, Field, Panel } from '../components/ui'
+import { Button, Field, Panel, Segmented } from '../components/ui'
+import { formatLabel, formationsFor } from '../lib/formations'
+import { FORMATS, type Format } from '../types'
 import { demoData } from '../lib/demo'
 import { EMPTY, exportData, isAppData, useStore, type AppData } from '../store'
 import { getDownloads, isArtifactHost, useSync } from '../sync'
 
 export default function Settings() {
-  const { teamName, setTeamName, replaceAll } = useStore()
+  const { teamName, setTeamName, replaceAll, setFormat, setDraft } = useStore()
+  const format: Format = useStore((s) => s.format) ?? 11
   const sync = useSync()
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
@@ -65,6 +68,14 @@ export default function Settings() {
       <h1 className="text-3xl leading-none">Settings</h1>
       <Panel title="Team">
         <Field label="Team name" htmlFor="team-name"><input id="team-name" value={teamName} onChange={(e) => setTeamName(e.target.value)} /></Field>
+        <div className="mt-4">
+          <label>Players per side</label>
+          <div className="mt-1.5">
+            <Segmented<string> label="Players per side" value={String(format)} options={FORMATS.map((f) => [String(f), formatLabel(f)])}
+              onChange={(v) => { const f = Number(v) as Format; if (f !== format) { const first = formationsFor(f)[0]; setFormat(f); setDraft({ formationId: first.id, shape: first.slots, assignments: {} }) } }} />
+          </div>
+          <p className="mt-2 text-sm text-muted">Sets the formations on the board and how many players auto-pick chooses. Past matches keep their own line-ups.</p>
+        </div>
       </Panel>
       <Panel title="Your data">
         <p className="mb-4 text-muted">

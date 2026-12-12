@@ -1,4 +1,4 @@
-import type { Formation, Position, Slot } from '../types'
+import type { Format, Formation, Position, Slot } from '../types'
 
 type SlotSpec = [Position, number, number]
 
@@ -16,6 +16,7 @@ const BACK4: SlotSpec[] = [['LB', 14, 26], ['CB', 38, 21], ['CB', 62, 21], ['RB'
 const BACK3: SlotSpec[] = [['CB', 26, 22], ['CB', 50, 19], ['CB', 74, 22]]
 const BACK5: SlotSpec[] = [['LWB', 10, 32], ['CB', 30, 21], ['CB', 50, 19], ['CB', 70, 21], ['RWB', 90, 32]]
 
+/** 11-a-side presets. */
 export const FORMATIONS: Formation[] = [
   build('4-4-2', [GK, ...BACK4,
     ['LM', 14, 54], ['CM', 38, 50], ['CM', 62, 50], ['RM', 86, 54],
@@ -42,8 +43,34 @@ export const FORMATIONS: Formation[] = [
     ['ST', 38, 82], ['ST', 62, 82]]),
 ]
 
-export function getFormation(id: string): Formation {
-  return FORMATIONS.find((f) => f.id === id) ?? FORMATIONS[0]
+const BACK3_SMALL: SlotSpec[] = [['LB', 18, 26], ['CB', 50, 21], ['RB', 82, 26]]
+const BACK2: SlotSpec[] = [['CB', 32, 23], ['CB', 68, 23]]
+
+/** 9-a-side presets. */
+export const FORMATIONS_9: Formation[] = [
+  build('3-3-2', [GK, ...BACK3_SMALL, ['LM', 16, 52], ['CM', 50, 48], ['RM', 84, 52], ['ST', 36, 80], ['ST', 64, 80]]),
+  build('3-2-3', [GK, ...BACK3_SMALL, ['CM', 34, 48], ['CM', 66, 48], ['LW', 18, 74], ['ST', 50, 82], ['RW', 82, 74]]),
+  build('2-4-2', [GK, ...BACK2, ['LM', 14, 52], ['CM', 38, 48], ['CM', 62, 48], ['RM', 86, 52], ['ST', 36, 80], ['ST', 64, 80]]),
+  build('3-1-3-1', [GK, ...BACK3_SMALL, ['CDM', 50, 38], ['LM', 16, 58], ['CAM', 50, 62], ['RM', 84, 58], ['ST', 50, 84]]),
+]
+
+/** 7-a-side presets. */
+export const FORMATIONS_7: Formation[] = [
+  build('2-3-1', [GK, ...BACK2, ['LM', 15, 52], ['CM', 50, 48], ['RM', 85, 52], ['ST', 50, 80]]),
+  build('3-2-1', [GK, ...BACK3_SMALL, ['CM', 34, 50], ['CM', 66, 50], ['ST', 50, 80]]),
+  build('2-1-2-1', [GK, ...BACK2, ['CDM', 50, 40], ['LM', 18, 58], ['RM', 82, 58], ['ST', 50, 82]]),
+  build('3-1-2', [GK, ...BACK3_SMALL, ['CM', 50, 48], ['ST', 36, 80], ['ST', 64, 80]]),
+]
+
+const BY_FORMAT: Record<Format, Formation[]> = { 11: FORMATIONS, 9: FORMATIONS_9, 7: FORMATIONS_7 }
+export const ALL_FORMATIONS: Formation[] = [...FORMATIONS, ...FORMATIONS_9, ...FORMATIONS_7]
+
+export const formationsFor = (format: Format): Formation[] => BY_FORMAT[format] ?? FORMATIONS
+
+export const formatLabel = (format: Format) => `${format}-a-side`
+
+export function getFormation(id: string, format: Format = 11): Formation {
+  return ALL_FORMATIONS.find((f) => f.id === id) ?? formationsFor(format)[0]
 }
 
 /**
@@ -103,13 +130,13 @@ const roleKey = (slots: Slot[]) => slots.map((s) => s.pos).sort().join(',')
 /** The preset whose roles match exactly, if any. */
 export function presetOf(slots: Slot[]): Formation | undefined {
   const key = roleKey(slots)
-  return FORMATIONS.find((f) => roleKey(f.slots) === key)
+  return ALL_FORMATIONS.find((f) => roleKey(f.slots) === key)
 }
 
 /** "4-4-2" when the roles match a preset exactly, else defenders-midfield-forwards. */
 export function shapeLabel(slots: Slot[]): string {
   const key = roleKey(slots)
-  const preset = FORMATIONS.find((f) => roleKey(f.slots) === key)
+  const preset = ALL_FORMATIONS.find((f) => roleKey(f.slots) === key)
   if (preset) return preset.id
   const n = (l: string) => slots.filter((s) => LINE[s.pos] === l).length
   return [n('D'), n('M'), n('F')].join('-')

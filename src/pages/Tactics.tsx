@@ -3,14 +3,15 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Board } from '../components/Board'
 import { Button, Empty, Field, Panel, Segmented } from '../components/ui'
-import { FORMATIONS, asFormation, getFormation, presetOf, slotsOf } from '../lib/formations'
+import { asFormation, formatLabel, formationsFor, getFormation, presetOf, slotsOf } from '../lib/formations'
 import { autoPick, evaluate, reshape, suggestFormations } from '../lib/lineup'
 import { playerStats } from '../lib/stats'
 import { useStore } from '../store'
-import type { Assignments, Slot } from '../types'
+import { FORMATS, type Assignments, type Format, type Slot } from '../types'
 
 export default function Tactics() {
-  const { players, matches, draft, setDraft, saveDraftAsMatch } = useStore()
+  const { players, matches, draft, setDraft, saveDraftAsMatch, setFormat } = useStore()
+  const format: Format = useStore((s) => s.format) ?? 11
   const navigate = useNavigate()
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
@@ -24,11 +25,16 @@ export default function Tactics() {
   const available = active.filter((p) => !draft.unavailable.includes(p.id))
   const onBoard = new Set(Object.values(draft.assignments).filter(Boolean) as string[])
   const bench = available.filter((p) => !onBoard.has(p.id)).sort((a, b) => (a.number ?? 99) - (b.number ?? 99))
-  const suggestions = useMemo(() => suggestFormations(available, players, matches), [available, players, matches])
+  const suggestions = useMemo(() => suggestFormations(available, players, matches, format), [available, players, matches, format])
   const { strength, avgFit } = evaluate(formation, draft.assignments, players, stats)
   const filled = slots.filter((s) => draft.assignments[s.id]).length
 
   const update = (shape: Slot[], assignments: Assignments) => { setNotice(''); setDraft({ shape, assignments }) }
+
+  function changeFormat(f: Format) {
+    setFormat(f)
+    usePreset(formationsFor(f)[0].id)
+  }
 
   function usePreset(id: string) {
     const to = getFormation(id)
@@ -59,22 +65,23 @@ export default function Tactics() {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <div className="min-w-0">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div>
             <h1 className="text-3xl leading-none">Team sheet</h1>
             <p className="mt-1.5 text-muted">
               <span className="font-cond text-lg font-bold text-ink">{formation.name}</span>
               {!preset && <span className="ml-1.5 rounded bg-kit-wash px-1.5 py-0.5 text-xs font-semibold text-kit-deep">your own shape</span>}
-              <span className="mx-2 text-line">|</span>{filled} of 11 picked
+              <span className="mx-2 text-line">|</span>{filled} of {format} picked
               <span className="mx-2 text-line">|</span>positions fit {Math.round(avgFit * 100)}%
               <span className="sr-only">, strength {Math.round(strength * 100)}</span>
             </p>
           </div>
+          <Segmented<string> label="Players per side" value={String(format)} options={FORMATS.map((f) => [String(f), formatLabel(f)])} onChange={(v) => changeFormat(Number(v) as Format)} />
         </div>
 
         <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div className="flex w-max gap-1.5" role="group" aria-label="Start from a formation">
-            {FORMATIONS.map((f) => (
+            {formationsFor(format).map((f) => (
               <button
                 key={f.id}
                 type="button"
@@ -92,6 +99,7 @@ export default function Tactics() {
           assignments={draft.assignments}
           players={players}
           bench={bench}
+          maxPlayers={format}
           onChange={update}
           onNotice={setNotice}
         />
@@ -101,7 +109,7 @@ export default function Tactics() {
 
         <div className="mx-auto mt-4 flex max-w-[480px] flex-wrap gap-2">
           <Button variant="primary" onClick={() => setDraft({ assignments: autoPick(formation, available, stats).assignments })}>
-            <Wand2 size={18} /> Pick best XI
+            <Wand2 size={18} /> Pick best {format === 11 ? 'XI' : 'team'}
           </Button>
           {filled < slots.length && filled > 0 && (
             <Button onClick={() => setDraft({ assignments: autoPick(formation, available, stats, draft.assignments).assignments })}>Fill gaps</Button>

@@ -68,11 +68,13 @@ export interface BoardProps {
   onChange?: (slots: Slot[], assignments: Assignments) => void
   onNotice?: (msg: string) => void
   size?: 'sm' | 'md'
+  /** Players per side (7, 9 or 11). */
+  maxPlayers?: number
 }
 
 const clamp = (v: number, lo = 3, hi = 97) => Math.min(hi, Math.max(lo, v))
 
-export function Board({ slots, assignments, players, bench, onChange, onNotice, size = 'md' }: BoardProps) {
+export function Board({ slots, assignments, players, bench, onChange, onNotice, size = 'md', maxPlayers = 11 }: BoardProps) {
   const editable = !!onChange
   const pitch = useRef<HTMLDivElement>(null)
   // The live drag lives in a ref so fast pointer events never read a stale value;
@@ -130,7 +132,7 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
   }
   function addAt(playerId: string, x: number, y: number) {
     const empty = slots.find((s) => !assignments[s.id])
-    if (slots.length < 11) {
+    if (slots.length < maxPlayers) {
       const slot: Slot = { id: uid().slice(0, 8), pos: inferPosition(x, y), x: clamp(x), y: clamp(y) }
       commit([...slots, slot], { ...assignments, [slot.id]: playerId })
     } else if (empty) {
@@ -139,7 +141,7 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
         { ...assignments, [empty.id]: playerId },
       )
     } else {
-      onNotice?.('Eleven on the board. Drop onto a player to swap them.')
+      onNotice?.(`All ${maxPlayers} are on the board. Drop onto a player to swap them.`)
     }
   }
 

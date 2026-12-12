@@ -7,7 +7,7 @@
  */
 import { create } from 'zustand'
 import { EMPTY, useStore } from './store'
-import type { Match, Player } from './types'
+import type { Format, Match, Player } from './types'
 
 export type SyncStatus = 'local' | 'connecting' | 'saved' | 'saving' | 'offline' | 'readonly' | 'error'
 
@@ -134,8 +134,8 @@ export async function startCloudSync(): Promise<void> {
     clearTimeout(metaTimer)
     metaTimer = setTimeout(() => {
       metaTimer = undefined
-      const { teamName, draft } = useStore.getState()
-      const json = JSON.stringify({ teamName, draft })
+      const { teamName, draft, format } = useStore.getState()
+      const json = JSON.stringify({ teamName, draft, format: format ?? 11 })
       if (remote.get(META) !== json) {
         remote.set(META, json)
         schedule(META, JSON.parse(json))
@@ -147,7 +147,7 @@ export async function startCloudSync(): Promise<void> {
     if (applying || !loaded || readonly) return
     if (s.players !== prev.players) diffList('players', s.players)
     if (s.matches !== prev.matches) diffList('matches', s.matches)
-    if (s.teamName !== prev.teamName || s.draft !== prev.draft) diffMeta()
+    if (s.teamName !== prev.teamName || s.draft !== prev.draft || s.format !== prev.format) diffMeta()
   })
 
   // ---- reading ----
@@ -191,12 +191,13 @@ export async function startCloudSync(): Promise<void> {
     if (loaded || !first.players || !first.matches || first.meta === undefined) return
     loaded = true
     clearTimeout(timer)
-    const meta = (first.meta ?? {}) as { teamName?: string; draft?: typeof EMPTY.draft }
+    const meta = (first.meta ?? {}) as { teamName?: string; draft?: typeof EMPTY.draft; format?: Format }
     // The account copy is the source of truth: replace whatever this device had.
     apply({
       players: first.players,
       matches: first.matches,
       teamName: meta.teamName ?? EMPTY.teamName,
+      format: meta.format ?? 11,
       draft: meta.draft ?? EMPTY.draft,
     })
     refreshStatus()
@@ -230,12 +231,12 @@ export async function startCloudSync(): Promise<void> {
     if (snap.metadata.fromCache && !loaded) return
     const body = snap.exists ? (snap.data() ?? null) : null
     if (!loaded) {
-      if (body) remote.set(META, JSON.stringify({ teamName: body.teamName, draft: body.draft }))
+      if (body) remote.set(META, JSON.stringify({ teamName: body.teamName, draft: body.draft, format: body.format ?? 11 }))
       first.meta = body
       maybeFinishLoading()
     } else if (body && !dirty(META) && !metaTimer) {
-      remote.set(META, JSON.stringify({ teamName: body.teamName, draft: body.draft }))
-      apply({ teamName: body.teamName as string, draft: body.draft as typeof EMPTY.draft })
+      remote.set(META, JSON.stringify({ teamName: body.teamName, draft: body.draft, format: body.format ?? 11 }))
+      apply({ teamName: body.teamName as string, draft: body.draft as typeof EMPTY.draft, format: (body.format as Format) ?? 11 })
     }
   }, onError)
 

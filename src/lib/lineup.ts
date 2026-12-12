@@ -1,5 +1,6 @@
 import type { Assignments, Formation, Match, Player, Position } from '../types'
-import { FORMATIONS } from './formations'
+import { formationsFor } from './formations'
+import type { Format } from '../types'
 import { hungarian } from './hungarian'
 import { playerFit } from './positions'
 import { average, formationRecords, playerStats, teamRecord, type PlayerStats, type Record_ } from './stats'
@@ -137,6 +138,7 @@ export function suggestFormations(
   available: Player[],
   players: Player[],
   matches: Match[],
+  format: Format = 11,
 ): FormationSuggestion[] {
   const stats = playerStats(players, matches)
   const records = formationRecords(matches)
@@ -144,7 +146,7 @@ export function suggestFormations(
   const prior = team.p ? team.ppg : 1.3
   const byId = new Map(players.map((p) => [p.id, p]))
 
-  const out = FORMATIONS.map((formation) => {
+  const out = formationsFor(format).map((formation) => {
     const pick = autoPick(formation, available, stats)
     const record = records.get(formation.id)
     const n = record?.p ?? 0

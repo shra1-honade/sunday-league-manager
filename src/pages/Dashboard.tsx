@@ -12,12 +12,13 @@ import { useStore } from '../store'
 
 export default function Dashboard() {
   const { players, matches, replaceAll, setDraft } = useStore()
+  const format = useStore((s) => s.format) ?? 11
   const navigate = useNavigate()
   const rec = useMemo(() => teamRecord(matches), [matches])
   const recent = playedMatches(matches).slice(-8)
   const trends = useMemo(() => teamTrends(matches), [matches])
   const active = players.filter((p) => p.active)
-  const best = useMemo(() => (active.length ? suggestFormations(active, players, matches)[0] : null), [active, players, matches])
+  const best = useMemo(() => (active.length ? suggestFormations(active, players, matches, format)[0] : null), [active, players, matches, format])
   const ps = useMemo(() => playerStats(players, matches), [players, matches])
   const scorers = players
     .map((p) => ({ p, s: ps.get(p.id)! }))

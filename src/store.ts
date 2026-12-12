@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Assignments, Match, Player, PlayerMatchStat, Slot } from './types'
+import type { Assignments, Format, Match, Player, PlayerMatchStat, Slot } from './types'
 import { shapeLabel, slotsOf } from './lib/formations'
 
 export function uid(): string {
@@ -21,6 +21,8 @@ export interface Draft {
 
 export interface AppData {
   teamName: string
+  /** Players per side. Older data has none: 11-a-side. */
+  format?: Format
   players: Player[]
   matches: Match[]
   draft: Draft
@@ -28,6 +30,7 @@ export interface AppData {
 
 interface Actions {
   setTeamName: (name: string) => void
+  setFormat: (format: Format) => void
   upsertPlayer: (p: Player) => void
   removePlayer: (id: string) => void
   setDraft: (patch: Partial<Draft>) => void
@@ -39,6 +42,7 @@ interface Actions {
 
 export const EMPTY: AppData = {
   teamName: 'My Sunday XI',
+  format: 11,
   players: [],
   matches: [],
   draft: { formationId: '4-4-2', assignments: {}, unavailable: [] },
@@ -60,6 +64,7 @@ export const useStore = create<AppData & Actions>()(
     (set, get) => ({
       ...EMPTY,
       setTeamName: (teamName) => set({ teamName }),
+      setFormat: (format) => set({ format }),
       upsertPlayer: (p) =>
         set((s) => ({
           players: s.players.some((x) => x.id === p.id)
@@ -116,8 +121,8 @@ export const useStore = create<AppData & Actions>()(
 )
 
 export function exportData(): AppData {
-  const { teamName, players, matches, draft } = useStore.getState()
-  return { teamName, players, matches, draft }
+  const { teamName, format, players, matches, draft } = useStore.getState()
+  return { teamName, format, players, matches, draft }
 }
 
 export function isAppData(x: unknown): x is AppData {
