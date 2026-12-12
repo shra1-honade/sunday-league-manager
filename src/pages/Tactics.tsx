@@ -1,10 +1,14 @@
-import { RotateCcw, Share2, Sparkles, Trash2, Wand2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { BookOpen, RotateCcw, Share2, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Board } from '../components/Board'
+import { FormationDiagram } from '../components/FormationDiagram'
 import { ShareSheet } from '../components/ShareSheet'
 import { Button, Empty, Field, Panel, Segmented } from '../components/ui'
 import { asFormation, formatLabel, formationsFor, getFormation, presetOf, shapeLabel, slotsOf } from '../lib/formations'
+import { guideFor } from '../lib/guide'
+import { POSITION_LABEL } from '../lib/positions'
+import { Tags } from './Guide'
 import { matchHeading, type SheetInput } from '../lib/share'
 import { autoPick, evaluate, reshape, suggestFormations } from '../lib/lineup'
 import { playerStats } from '../lib/stats'
@@ -64,6 +68,15 @@ export default function Tactics() {
     setDraft({ formationId: id, shape: to.slots, assignments: r.assignments })
   }
 
+  // "Try it on the board" from the guide
+  const [params, setParams] = useSearchParams()
+  const tryId = params.get('try')
+  useEffect(() => {
+    if (!tryId) return
+    usePreset(tryId)
+    setParams({}, { replace: true })
+  }, [tryId])
+
   function toggleAvailable(id: string) {
     const unavailable = draft.unavailable.includes(id) ? draft.unavailable.filter((x) => x !== id) : [...draft.unavailable, id]
     const assignments = Object.fromEntries(Object.entries(draft.assignments).map(([k, v]) => [k, unavailable.includes(v ?? '') ? null : v]))
@@ -112,6 +125,9 @@ export default function Tactics() {
                 {f.name}
               </button>
             ))}
+            <Link to="/guide" className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-kit hover:bg-kit-wash">
+              <BookOpen size={16} /> What do these mean?
+            </Link>
           </div>
         </div>
 
@@ -171,6 +187,7 @@ export default function Tactics() {
       </div>
 
       <div className="space-y-5">
+        <AboutShape presetId={preset?.id} shapeName={formation.name} assignments={draft.assignments} slots={slots} players={players} />
         <Panel title={<span className="flex items-center gap-2"><Sparkles size={18} className="text-kit" /> Best shapes this week</span>}>
           <p className="-mt-1 mb-3 text-sm text-muted">Ranked by how well this week’s players fit each formation, plus your results in it.</p>
           <ol className="divide-y divide-line">
@@ -179,7 +196,7 @@ export default function Tactics() {
               return (
                 <li key={s.formation.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0 flex-1">
-                    <div className="font-cond text-xl font-bold leading-tight">{s.formation.name}</div>
+                    <div className="flex items-baseline gap-2"><span className="font-cond text-xl font-bold leading-tight">{s.formation.name}</span><span className="truncate text-sm text-muted">{guideFor(s.formation.id)?.nickname}</span></div>
                     <ul className="mt-0.5 space-y-0.5 text-sm text-muted">
                       {s.reasons.map((r) => <li key={r}>{r}</li>)}
                     </ul>
@@ -217,6 +234,53 @@ export default function Tactics() {
         </Panel>
       </div>
     </div>
+  )
+}
+
+function AboutShape({ presetId, shapeName, assignments, slots, players }: { presetId?: string; shapeName: string; assignments: Assignments; slots: Slot[]; players: { id: string; name: string }[] }) {
+  const g = presetId ? guideFor(presetId) : undefined
+  if (!g) {
+    return (
+      <Panel title={`About your ${shapeName}`}>
+        <p className="text-[15px]">You’ve moved players into a shape of your own. Nothing wrong with that: the board still checks how well everyone fits their position.</p>
+        <Link to="/guide" className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-kit hover:underline"><BookOpen size={18} /> Formations explained</Link>
+      </Panel>
+    )
+  }
+  const surname = (id?: string | null) => {
+    const n = players.find((p) => p.id === id)?.name
+    return n ? n.split(/\s+/).slice(-1)[0] : null
+  }
+  return (
+    <Panel title={<span>About the {presetId}</span>} action={<Tags g={g} />}>
+      <div className="flex items-start gap-3">
+        <FormationDiagram slots={slots} highlight={g.key.flatMap((k) => k.slots)} className="w-16 shrink-0" title={`${presetId}, key players in orange`} />
+        <div className="min-w-0">
+          <p className="font-semibold text-kit-deep">{g.nickname}</p>
+          <p className="mt-0.5 text-[15px]">{g.inShort}</p>
+        </div>
+      </div>
+      <h3 className="mb-1.5 mt-4 text-base">Key players</h3>
+      <ul className="space-y-2 text-sm">
+        {g.key.map((k) => {
+          const names = k.slots.map((id) => surname(assignments[id])).filter(Boolean)
+          const pos = slots.find((sl) => sl.id === k.slots[0])?.pos
+          return (
+            <li key={k.role} className="flex gap-2">
+              <span className="mt-1 size-2.5 shrink-0 rounded-full bg-bib" aria-hidden />
+              <span>
+                <span className="font-semibold">{k.role}</span>
+                {names.length > 0 ? <span className="text-ink">: {names.join(', ')}</span> : <span className="text-muted">{pos ? ` (${POSITION_LABEL[pos]})` : ''}: not picked yet</span>}
+                <span className="block text-muted">{k.why}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <h3 className="mb-1.5 mt-4 text-base">Choose it when</h3>
+      <ul className="list-disc space-y-0.5 pl-5 text-sm">{g.chooseWhen.map((c) => <li key={c}>{c}</li>)}</ul>
+      <Link to={`/guide?f=${encodeURIComponent(presetId!)}`} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-kit hover:underline"><BookOpen size={18} /> Strengths, risks and alternatives</Link>
+    </Panel>
   )
 }
 

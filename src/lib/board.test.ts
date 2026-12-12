@@ -76,3 +76,24 @@ describe('share text', () => {
     expect(matchHeading('2026-12-13')).toMatch(/^Team for Sun 13 Dec$/)
   })
 })
+
+import { QUICK_PICK, guideFor } from './guide'
+import { formationsFor } from './formations'
+
+describe('formation guide', () => {
+  it('explains every preset, with key roles that exist on its board', () => {
+    for (const f of FORMATIONS) {
+      const g = guideFor(f.id)
+      expect(g, f.id).toBeTruthy()
+      const ids = new Set(f.slots.map((s) => s.id))
+      for (const k of g!.key) for (const s of k.slots) expect(ids.has(s), `${f.id} ${s}`).toBe(true)
+      expect(g!.chooseWhen.length).toBeGreaterThan(0)
+    }
+  })
+  it('quick picks only name formations of that format', () => {
+    for (const fmt of [7, 9, 11] as const) {
+      const ids = new Set(formationsFor(fmt).map((f) => f.id))
+      for (const q of QUICK_PICK[fmt]) for (const p of q.pick) expect(ids.has(p), `${fmt} ${p}`).toBe(true)
+    }
+  })
+})

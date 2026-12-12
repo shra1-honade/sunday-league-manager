@@ -1,8 +1,9 @@
-import { BarChart3, CalendarDays, House, Settings as Cog, Shirt, Users } from 'lucide-react'
+import { BarChart3, BookOpen, CalendarDays, House, Settings as Cog, Shirt, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NavLink, Route, Routes } from 'react-router-dom'
 import { ConfirmHost } from './components/Confirm'
 import Dashboard from './pages/Dashboard'
+import Guide from './pages/Guide'
 import MatchDetail from './pages/MatchDetail'
 import Matches from './pages/Matches'
 import Settings from './pages/Settings'
@@ -61,7 +62,7 @@ export default function App() {
           <span className="font-cond text-lg font-bold leading-tight">{teamName}</span>
         </div>
         <nav className="flex flex-col gap-1" aria-label="Main">
-          {[...NAV, ['/settings', 'Settings', <Cog key="c" size={22} />] as [string, string, ReactNode]].map(([to, label, icon]) => (
+          {[...NAV, ['/guide', 'Formations explained', <BookOpen key="g" size={22} />] as [string, string, ReactNode], ['/settings', 'Settings', <Cog key="c" size={22} />] as [string, string, ReactNode]].map(([to, label, icon]) => (
             <NavLink
               key={to}
               to={to}
@@ -84,6 +85,9 @@ export default function App() {
           <Crest name={teamName} size={28} />
           <span className="min-w-0 flex-1 truncate font-cond text-lg font-bold">{teamName}</span>
           <SyncState compact />
+          <NavLink to="/guide" aria-label="Formations explained" className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-chalk">
+            <BookOpen size={22} />
+          </NavLink>
           <NavLink to="/settings" aria-label="Settings" className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-chalk">
             <Cog size={22} />
           </NavLink>
@@ -108,6 +112,7 @@ export default function App() {
               <Route path="/matches/:id" element={<MatchDetail />} />
               <Route path="/squad" element={<Squad />} />
               <Route path="/stats" element={<Stats />} />
+              <Route path="/guide" element={<Guide />} />
               <Route path="/settings" element={<Settings />} />
             </Routes>
           )}
