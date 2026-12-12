@@ -52,6 +52,49 @@ export interface Arrow {
   points: BoardPoint[]
 }
 
+/** An opposition player on the board. */
+export interface Marker { id: string; x: number; y: number; n: number }
+
+/** A short text label placed on the pitch. */
+export interface Label { id: string; x: number; y: number; text: string }
+
+/** Everything drawn on a board besides our own players. */
+export interface Scene {
+  arrows?: Arrow[]
+  opponents?: Marker[]
+  ball?: BoardPoint | null
+  labels?: Label[]
+}
+
+export type PhaseKind = 'attack' | 'defend' | 'corner-for' | 'corner-against' | 'free-kick' | 'kick-off' | 'custom'
+
+/** Another board for the same team: a phase of play or a set piece. */
+export interface Phase extends Scene {
+  id: string
+  name: string
+  kind: PhaseKind
+  /** Where each of our slots stands in this phase (slots not listed use the line-up). */
+  positions: Record<string, BoardPoint>
+}
+
+/** Captain and set-piece takers (player ids). */
+export interface Roles {
+  captain?: string
+  penalties?: string
+  freeKicks?: string
+  cornersLeft?: string
+  cornersRight?: string
+}
+
+/** A substitution: planned before the game, or what happened. */
+export interface SubEvent {
+  id: string
+  minute: number
+  /** Player going off (null when filling an empty spot). */
+  off: string | null
+  on: string
+}
+
 /** slotId -> playerId (or null when the slot is empty). */
 export type Assignments = Record<string, string | null>
 
@@ -82,6 +125,15 @@ export interface Match {
   shape?: Slot[]
   /** Arrows drawn on the board for this match. */
   arrows?: Arrow[]
+  opponents?: Marker[]
+  ball?: BoardPoint | null
+  labels?: Label[]
+  phases?: Phase[]
+  roles?: Roles
+  /** Substitutions: the plan before the game, what happened after. */
+  subs?: SubEvent[]
+  /** Match length in minutes (defaults by format). */
+  length?: number
   lineup: Assignments
   bench: string[]
   goalsFor: number

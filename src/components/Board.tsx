@@ -1,10 +1,10 @@
-import { Maximize2, Minimize2, MoveUpRight, Pencil, Trash2, Undo2 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react'
+import { Maximize2, Minimize2, MoveUpRight, Pencil, Plus, Trash2, Type, Undo2, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { ARROW_COLOR, ARROW_COLOR_NAME, DASH, arrowAt, arrowGeometry, simplifyStroke, strokeLength } from '../lib/arrows'
-import { inferPosition } from '../lib/formations'
+import { formationsFor, inferPosition } from '../lib/formations'
 import { playerFit } from '../lib/positions'
 import { uid } from '../store'
-import type { Arrow, ArrowColor, ArrowKind, Assignments, BoardPoint, Player, Slot } from '../types'
+import type { Arrow, ArrowColor, ArrowKind, Assignments, BoardPoint, Format, Label, Marker, Player, Scene, Slot } from '../types'
 
 /** What the pitch looks like: printed grass, white markings, aluminium frame. */
 function PitchArt() {
@@ -42,7 +42,7 @@ const surname = (name: string) => {
   return parts.length > 1 ? parts[parts.length - 1] : name
 }
 
-function Magnet({ player, px = 44, ghost = false }: { player?: Player; px?: number; ghost?: boolean }) {
+function Magnet({ player, px = 44, ghost = false, captain = false }: { player?: Player; px?: number; ghost?: boolean; captain?: boolean }) {
   return (
     <span
       style={{ width: px, height: px, fontSize: Math.round(px * 0.42) }}
@@ -51,7 +51,29 @@ function Magnet({ player, px = 44, ghost = false }: { player?: Player; px?: numb
         ${ghost ? 'scale-110 shadow-[0_10px_22px_rgba(0,0,0,.35)]' : ''}`}
     >
       {player ? (player.number ?? surname(player.name).slice(0, 2)) : null}
+      {captain && (
+        <span aria-hidden="true" style={{ width: px * 0.42, height: px * 0.42, fontSize: px * 0.27, right: -px * 0.08, top: -px * 0.08 }}
+          className="absolute flex items-center justify-center rounded-full border border-ink/30 bg-sun font-cond font-bold text-ink shadow">C</span>
+      )}
     </span>
+  )
+}
+
+function OppMagnet({ n, px }: { n: number; px: number }) {
+  return (
+    <span style={{ width: px, height: px, fontSize: Math.round(px * 0.44) }} className="magnet-opp flex items-center justify-center rounded-full font-cond font-bold leading-none text-white">
+      {n}
+    </span>
+  )
+}
+
+function Ball({ px }: { px: number }) {
+  return (
+    <svg width={px} height={px} viewBox="0 0 20 20" aria-hidden="true" style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.35))' }}>
+      <circle cx="10" cy="10" r="9.2" fill="#fff" stroke="#13201a" strokeWidth=".9" />
+      <path d="M10 6.2l3.3 2.4-1.3 3.9H8l-1.3-3.9z" fill="#13201a" />
+      <path d="M10 6.2V1.2M13.3 8.6l4.6-1.6M12 12.5l2.9 4M8 12.5l-2.9 4M6.7 8.6L2.1 7" stroke="#13201a" strokeWidth=".8" fill="none" />
+    </svg>
   )
 }
 
@@ -76,11 +98,14 @@ export function ArrowLayer({ arrows, live }: { arrows: Arrow[]; live?: Arrow | n
   )
 }
 
+type Item = 'opp' | 'ball' | 'label'
 type Drag =
   | { kind: 'slot'; slotId: string; playerId: string | null; x: number; y: number; moved: boolean; sx: number; sy: number }
   | { kind: 'bench'; playerId: string; x: number; y: number; moved: boolean; sx: number; sy: number }
+  | { kind: 'item'; item: Item; id: string; x: number; y: number; moved: boolean; sx: number; sy: number }
 
 type Sel = { kind: 'slot' | 'bench'; id: string } | null
+type Mode = 'move' | 'draw' | 'text'
 
 export interface BoardProps {
   slots: Slot[]
@@ -93,26 +118,37 @@ export interface BoardProps {
   size?: 'sm' | 'md'
   /** Players per side (7, 9 or 11). */
   maxPlayers?: number
-  /** Runs and passes drawn on the board. */
-  arrows?: Arrow[]
-  /** Pass to let the user draw arrows. */
-  onArrowsChange?: (arrows: Arrow[]) => void
+  /** Arrows, opposition, ball and notes. */
+  scene?: Scene
+  /** Pass to let the user draw and place things on the board. */
+  onSceneChange?: (scene: Scene) => void
+  /** Player wearing the armband. */
+  captainId?: string
+  /** Shown above the board, e.g. phase tabs. */
+  header?: ReactNode
 }
 
-type Mode = 'move' | 'draw'
-
 const clamp = (v: number, lo = 3, hi = 97) => Math.min(hi, Math.max(lo, v))
+const EMPTY_SCENE: Scene = {}
 
-export function Board({ slots, assignments, players, bench, onChange, onNotice, size = 'md', maxPlayers = 11, arrows = [], onArrowsChange }: BoardProps) {
+export function Board({ slots, assignments, players, bench, onChange, onNotice, size = 'md', maxPlayers = 11, scene = EMPTY_SCENE, onSceneChange, captainId, header }: BoardProps) {
   const editable = !!onChange
-  const canDraw = !!onArrowsChange
+  const canDraw = !!onSceneChange
+  const arrows = scene.arrows ?? []
+  const opponents = scene.opponents ?? []
+  const labels = scene.labels ?? []
+  const ball = scene.ball ?? null
+  const setScene = (patch: Partial<Scene>) => onSceneChange?.({ ...scene, ...patch })
+
   const pitch = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<Mode>('move')
   const [pen, setPen] = useState<{ kind: ArrowKind; color: ArrowColor }>({ kind: 'run', color: 'yellow' })
   const strokeRef = useRef<BoardPoint[] | null>(null)
   const [stroke, setStroke] = useState<BoardPoint[] | null>(null)
+  const [editing, setEditing] = useState<Label | null>(null)
   const [full, setFull] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+
   // While dragging near the top or bottom of the screen, scroll so the bench and
   // the far end of the pitch can both be reached on a phone.
   const edgeY = useRef<number | null>(null)
@@ -144,6 +180,7 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
     return () => ro.disconnect()
   }, [])
   const mag = size === 'sm' ? Math.max(24, Math.min(34, width * 0.085)) : Math.round(Math.max(40, Math.min(62, width * 0.128)))
+  const oppMag = Math.round(mag * 0.78)
   const labelPx = Math.max(11.5, Math.min(15, width * 0.031))
 
   useEffect(() => {
@@ -154,8 +191,7 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
     window.addEventListener('keydown', onEsc)
     return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onEsc) }
   }, [full])
-  // The live drag lives in a ref so fast pointer events never read a stale value;
-  // the state copy only drives rendering (ghost magnet, faded original).
+
   const dragRef = useRef<Drag | null>(null)
   const [drag, setDragState] = useState<Drag | null>(null)
   const setDrag = (d: Drag | null) => { dragRef.current = d; setDragState(d) }
@@ -222,9 +258,48 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
     }
   }
 
+  // ---- opposition, ball, notes ----
+  function addOpponent() {
+    if (opponents.length >= maxPlayers) return onNotice?.(`They already have ${maxPlayers} on the board.`)
+    const n = Math.max(0, ...opponents.map((o) => o.n)) + 1
+    const spot = { x: 30 + ((n * 17) % 40), y: 62 + ((n * 7) % 14) }
+    setScene({ opponents: [...opponents, { id: uid().slice(0, 8), n, ...spot }] })
+  }
+  function theirShape(id: string) {
+    const f = formationsFor(maxPlayers as Format).find((x) => x.id === id)
+    if (!f) return
+    // they attack downwards: mirror the formation into their half
+    // nudge any that would sit on top of one of ours goal-side, the way a marker stands
+    const r = pitch.current?.getBoundingClientRect()
+    const aspect = r ? r.height / r.width : 105 / 68
+    const clash = (x: number, y: number) => slots.find((s) => Math.hypot(s.x - x, (s.y - y) * aspect) < 12)
+    const opp: Marker[] = f.slots.map((s, i) => {
+      const x = 100 - s.x
+      let y = 100 - s.y
+      for (let tries = 0, c = clash(x, y); c && tries < 3; tries++, c = clash(x, y)) y = clamp(c.y + 13 / aspect + 1)
+      return { id: uid().slice(0, 8), n: i + 1, x, y }
+    })
+    setScene({ opponents: opp })
+  }
+  function moveItem(item: Item, id: string, p: BoardPoint | null) {
+    if (item === 'ball') return setScene({ ball: p ? { x: clamp(p.x, 1, 99), y: clamp(p.y, 1, 99) } : null })
+    if (item === 'opp') {
+      return setScene({ opponents: p ? opponents.map((o) => (o.id === id ? { ...o, x: clamp(p.x), y: clamp(p.y) } : o)) : opponents.filter((o) => o.id !== id) })
+    }
+    setScene({ labels: p ? labels.map((l) => (l.id === id ? { ...l, x: clamp(p.x, 6, 94), y: clamp(p.y) } : l)) : labels.filter((l) => l.id !== id) })
+  }
+  function saveLabel(l: Label) {
+    const text = l.text.trim().slice(0, 40)
+    const exists = labels.some((x) => x.id === l.id)
+    if (!text) setScene({ labels: labels.filter((x) => x.id !== l.id) })
+    else setScene({ labels: exists ? labels.map((x) => (x.id === l.id ? { ...l, text } : x)) : [...labels, { ...l, text }] })
+    setEditing(null)
+  }
+
   // ---- pointer dragging ----
   function start(e: RPointerEvent, d: Drag) {
-    if (!editable || e.button > 0) return
+    if (!editable && d.kind !== 'item') return
+    if (e.button > 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     setDrag(d)
     edgeY.current = null
@@ -242,6 +317,11 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
     if (!d) return
     setDrag(null)
     autoScroll(false)
+    if (d.kind === 'item') {
+      if (!d.moved) return
+      const at = toBoard(e.clientX, e.clientY)
+      return moveItem(d.item, d.id, at ? { x: at.x, y: at.y } : null)
+    }
     if (!d.moved) return tap(d.kind === 'slot' ? { kind: 'slot', id: d.slotId } : { kind: 'bench', id: d.playerId })
     setSel(null)
     const at = toBoard(e.clientX, e.clientY)
@@ -256,8 +336,14 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
     if (target) return putOnSlot(d.playerId, target.id)
     addAt(d.playerId, at.x, at.y)
   }
+  const itemHandlers = (item: Item, id: string) => canDraw && mode === 'move' ? {
+    onPointerDown: (e: RPointerEvent) => start(e, { kind: 'item', item, id, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false }),
+    onPointerMove: move,
+    onPointerUp: end,
+    onPointerCancel: () => { setDrag(null); autoScroll(false) },
+  } : {}
 
-  // ---- drawing arrows ----
+  // ---- drawing arrows / placing notes ----
   function boardPoint(cx: number, cy: number): BoardPoint {
     const r = pitch.current!.getBoundingClientRect()
     return { x: clamp(((cx - r.left) / r.width) * 100, 0, 100), y: clamp(100 - ((cy - r.top) / r.height) * 100, 0, 100) }
@@ -270,7 +356,7 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
   }
   function drawMove(e: RPointerEvent) {
     const pts = strokeRef.current
-    if (!pts) return
+    if (!pts || mode !== 'draw') return
     const p = boardPoint(e.clientX, e.clientY)
     const last = pts[pts.length - 1]
     const r = pitch.current!.getBoundingClientRect()
@@ -282,17 +368,23 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
     const pts = strokeRef.current
     strokeRef.current = null
     setStroke(null)
-    if (!pts || !onArrowsChange) return
+    if (!pts || !onSceneChange) return
+    if (mode === 'text') {
+      const r = pitch.current!.getBoundingClientRect()
+      const p = pts[0]
+      const hit = labels.find((l) => Math.hypot(((l.x - p.x) / 100) * r.width, ((l.y - p.y) / 100) * r.height) < 26)
+      setEditing(hit ?? { id: uid().slice(0, 8), x: clamp(p.x, 6, 94), y: clamp(p.y), text: '' })
+      return
+    }
     if (strokeLength(pts) < 5) {
-      // a tap: rub out the arrow under the finger
       const hit = arrowAt(arrows, pts[0])
-      if (hit) onArrowsChange(arrows.filter((a) => a.id !== hit.id))
+      if (hit) setScene({ arrows: arrows.filter((a) => a.id !== hit.id) })
       else onNotice?.('Drag across the pitch to draw. Tap an arrow to rub it out.')
       return
     }
-    onArrowsChange([...arrows, { id: uid().slice(0, 8), kind: pen.kind, color: pen.color, points: simplifyStroke(pts) }])
+    setScene({ arrows: [...arrows, { id: uid().slice(0, 8), kind: pen.kind, color: pen.color, points: simplifyStroke(pts) }] })
   }
-  const live: Arrow | null = stroke && stroke.length > 1 ? { id: 'live', kind: pen.kind, color: pen.color, points: stroke } : null
+  const live: Arrow | null = mode === 'draw' && stroke && stroke.length > 1 ? { id: 'live', kind: pen.kind, color: pen.color, points: stroke } : null
 
   // ---- tapping (and keyboard Enter/Space) ----
   function tap(t: NonNullable<Sel>) {
@@ -307,38 +399,65 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
 
   function onKey(e: KeyboardEvent, slot: Slot) {
     const step = e.shiftKey ? 6 : 2
-    const arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }
-    if (arrows[e.key]) {
+    const keys: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }
+    if (keys[e.key]) {
       e.preventDefault()
-      moveSlot(slot.id, slot.x + arrows[e.key][0], slot.y + arrows[e.key][1])
+      moveSlot(slot.id, slot.x + keys[e.key][0], slot.y + keys[e.key][1])
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && assignments[slot.id]) {
       e.preventDefault()
       benchSlot(slot.id)
     }
   }
 
-  const ghostPlayer = drag ? byId.get(drag.kind === 'slot' ? drag.playerId ?? '' : drag.playerId) : undefined
+  const ghostPlayer = drag && drag.kind !== 'item' ? byId.get(drag.kind === 'slot' ? drag.playerId ?? '' : drag.playerId) : undefined
   const selSlot = sel?.kind === 'slot' ? slots.find((s) => s.id === sel.id) : undefined
+  const draggingItem = (item: Item, id: string) => drag?.kind === 'item' && drag.item === item && drag.id === id && drag.moved
 
   const toolBtn = (on: boolean) =>
     `inline-flex min-h-10 items-center gap-1.5 rounded-[8px] px-2 text-sm font-semibold transition-colors sm:px-3 ${on ? 'bg-paper text-ink shadow-[0_1px_2px_rgba(19,32,26,.15)]' : 'text-muted hover:text-ink'}`
+  const chip = 'inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-line bg-paper px-2.5 text-sm font-semibold text-ink hover:border-ink/30 disabled:opacity-40'
+  const quiet = 'inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-2 text-sm font-semibold text-kit hover:bg-kit-wash disabled:opacity-40 sm:px-2.5'
 
   const toolbar = editable && size === 'md' && (
-    <div className={`mb-2 flex flex-wrap items-center gap-2 ${full ? 'text-ink' : ''}`}>
-      {canDraw && (
-        <div role="radiogroup" aria-label="Board tool" className="inline-flex rounded-[10px] bg-chalk p-1">
-          <button type="button" role="radio" aria-label="Move players" aria-checked={mode === 'move'} onClick={() => setMode('move')} className={toolBtn(mode === 'move')}>
-            <MoveUpRight size={16} className="rotate-45" /> Move<span className="hidden sm:inline"> players</span>
+    <div className="mb-2 space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        {canDraw && (
+          <div role="radiogroup" aria-label="Board tool" className="inline-flex rounded-[10px] bg-chalk p-1">
+            <button type="button" role="radio" aria-label="Move players" aria-checked={mode === 'move'} onClick={() => setMode('move')} className={toolBtn(mode === 'move')}>
+              <MoveUpRight size={16} className="rotate-45" /> Move<span className="hidden sm:inline"> players</span>
+            </button>
+            <button type="button" role="radio" aria-label="Draw arrows" aria-checked={mode === 'draw'} onClick={() => { setMode('draw'); setSel(null) }} className={toolBtn(mode === 'draw')}>
+              <Pencil size={16} /> Draw<span className="hidden sm:inline"> arrows</span>
+            </button>
+            <button type="button" role="radio" aria-label="Add notes" aria-checked={mode === 'text'} onClick={() => { setMode('text'); setSel(null) }} className={toolBtn(mode === 'text')}>
+              <Type size={16} /> Text
+            </button>
+          </div>
+        )}
+        <button type="button" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'}
+          className={`ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold ${full ? 'bg-kit text-white hover:bg-kit-deep' : 'border border-line bg-paper text-ink hover:border-ink/30'}`}>
+          {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}<span className={full ? '' : 'hidden sm:inline'}>{full ? 'Done' : 'Full screen'}</span>
+        </button>
+      </div>
+      {canDraw && mode === 'move' && (
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button type="button" className={chip} onClick={addOpponent} aria-label="Add opponent">
+            <span className="magnet-opp size-4 rounded-full" aria-hidden /> <Plus size={15} className="-ml-1" /><span className="hidden sm:inline">Opponent</span>
           </button>
-          <button type="button" role="radio" aria-label="Draw arrows" aria-checked={mode === 'draw'} onClick={() => { setMode('draw'); setSel(null) }} className={toolBtn(mode === 'draw')}>
-            <Pencil size={16} /> Draw<span className="hidden sm:inline"> arrows</span>
+          <select aria-label="Place their formation" value="" onChange={(e) => theirShape(e.target.value)} className="!min-h-10 !w-auto !py-0 !pl-2.5 !pr-7 text-sm font-semibold">
+            <option value="">Their shape…</option>
+            {formationsFor(maxPlayers as Format).map((f) => <option key={f.id} value={f.id}>{f.id}</option>)}
+          </select>
+          <button type="button" className={chip} aria-pressed={!!ball} aria-label={ball ? 'Remove ball' : 'Add ball'} onClick={() => setScene({ ball: ball ? null : { x: 50, y: 50 } })}>
+            <Ball px={16} /><span className="hidden sm:inline">{ball ? 'Remove ball' : 'Ball'}</span>
           </button>
+          {opponents.length > 0 && (
+            <button type="button" className={quiet} onClick={() => setScene({ opponents: [] })} aria-label="Clear opponents">
+              <X size={17} /><span className="hidden sm:inline">Clear opponents</span>
+            </button>
+          )}
         </div>
       )}
-      <button type="button" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'}
-        className={`ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold ${full ? 'bg-kit text-white hover:bg-kit-deep' : 'border border-line bg-paper text-ink hover:border-ink/30'}`}>
-        {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}<span className={full ? '' : 'hidden sm:inline'}>{full ? 'Done' : 'Full screen'}</span>
-      </button>
       {canDraw && mode === 'draw' && (
         <div className="flex w-full flex-wrap items-center gap-1.5 sm:gap-2">
           <div role="radiogroup" aria-label="Arrow type" className="inline-flex rounded-[10px] bg-chalk p-1">
@@ -357,29 +476,47 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
               </button>
             ))}
           </div>
-          <button type="button" disabled={arrows.length === 0} onClick={() => onArrowsChange!(arrows.slice(0, -1))} aria-label="Undo last arrow"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-2 text-sm font-semibold text-kit hover:bg-kit-wash disabled:opacity-40 sm:px-2.5">
+          <button type="button" disabled={arrows.length === 0} onClick={() => setScene({ arrows: arrows.slice(0, -1) })} aria-label="Undo last arrow" className={quiet}>
             <Undo2 size={18} /><span className="hidden sm:inline">Undo</span>
           </button>
-          <button type="button" disabled={arrows.length === 0} onClick={() => onArrowsChange!([])} aria-label="Clear arrows"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-2 text-sm font-semibold text-kit hover:bg-kit-wash disabled:opacity-40 sm:px-2.5">
+          <button type="button" disabled={arrows.length === 0} onClick={() => setScene({ arrows: [] })} aria-label="Clear arrows" className={quiet}>
             <Trash2 size={18} /><span className="hidden sm:inline">Clear arrows</span>
           </button>
         </div>
       )}
+      {canDraw && mode === 'text' && (
+        <p className="flex min-h-10 items-center text-sm text-muted">Tap the pitch to add a note, like “Press here” or “Stay wide”. Tap a note to change it.</p>
+      )}
     </div>
   )
+
+  const at = (x: number, y: number) => ({ left: `${x}%`, top: `${100 - y}%` })
 
   return (
     <div ref={root} className={`select-none ${full ? 'fixed inset-0 z-50 overflow-y-auto bg-chalk px-3 pb-6 pt-[max(10px,env(safe-area-inset-top))] lg:flex lg:items-start lg:justify-center lg:gap-5' : ''}`}
       role={full ? 'dialog' : undefined} aria-label={full ? 'Board, full screen' : undefined}>
       <div className={`mx-auto ${full ? 'lg:mx-0 lg:shrink-0' : size === 'md' ? 'max-w-[680px] lg:max-w-[min(680px,calc((100dvh-100px)*68/105))]' : 'max-w-[480px]'}`}
-        style={full ? { width: `min(100%, max(300px, calc((100dvh - ${mode === 'draw' ? 124 : 76}px) * 68 / 105)))`, maxWidth: 'none' } : undefined}>
+        style={full ? { width: `min(100%, max(340px, calc((100dvh - ${(header ? 96 : 0) + (canDraw ? 112 : 64)}px) * 68 / 105)))`, maxWidth: 'none' } : undefined}>
+      {header}
       {toolbar}
       <div className="board-frame w-full">
         <div ref={pitch} className="relative aspect-[68/105] w-full overflow-hidden rounded-[6px]">
           <PitchArt />
           <ArrowLayer arrows={arrows} live={live} />
+          {labels.map((l) => (
+            <span key={l.id} {...itemHandlers('label', l.id)} style={{ ...at(l.x, l.y), fontSize: labelPx * 1.05, touchAction: 'none' }}
+              className={`absolute z-[1] max-w-[45%] -translate-x-1/2 -translate-y-1/2 rounded-md bg-white/92 px-2 py-0.5 text-center font-semibold leading-tight text-ink shadow-[0_2px_6px_rgba(0,0,0,.25)]
+                ${canDraw && mode === 'move' ? 'cursor-grab' : ''} ${draggingItem('label', l.id) ? 'opacity-25' : ''}`}>
+              {l.text}
+            </span>
+          ))}
+          {opponents.map((o) => (
+            <span key={o.id} {...itemHandlers('opp', o.id)} style={{ ...at(o.x, o.y), touchAction: 'none' }}
+              aria-label={`Opponent ${o.n}`}
+              className={`absolute z-[2] -translate-x-1/2 -translate-y-1/2 ${canDraw && mode === 'move' ? 'cursor-grab' : ''} ${draggingItem('opp', o.id) ? 'opacity-25' : ''}`}>
+              <OppMagnet n={o.n} px={size === 'sm' ? mag * 0.85 : oppMag} />
+            </span>
+          ))}
           {slots.map((slot) => {
             const player = byId.get(assignments[slot.id] ?? '')
             const fit = player ? playerFit(player, slot.pos) : null
@@ -396,14 +533,14 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
                 onPointerCancel={() => { setDrag(null); autoScroll(false) }}
                 onKeyDown={(e) => onKey(e, slot)}
                 onClick={(e) => { if (e.detail === 0) tap({ kind: 'slot', id: slot.id }) }}
-                style={{ left: `${slot.x}%`, top: `${100 - slot.y}%`, touchAction: 'none' }}
-                className={`group absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 rounded-full outline-none disabled:cursor-default
+                style={{ ...at(slot.x, slot.y), touchAction: 'none' }}
+                className={`group absolute z-[3] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 rounded-full outline-none disabled:cursor-default
                   ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${dragging ? 'opacity-25' : ''}`}
-                aria-label={player ? `${player.name}, ${slot.pos}, fit ${Math.round(fit! * 100)} percent` : `Empty ${slot.pos}`}
+                aria-label={player ? `${player.name}${player.id === captainId ? ' (captain)' : ''}, ${slot.pos}, fit ${Math.round(fit! * 100)} percent` : `Empty ${slot.pos}`}
                 aria-pressed={editable ? selected : undefined}
               >
                 <span className={`rounded-full transition-shadow duration-150 group-focus-visible:ring-4 group-focus-visible:ring-white ${selected ? 'ring-4 ring-sun' : ''}`}>
-                  <Magnet player={player} px={mag} />
+                  <Magnet player={player} px={mag} captain={!!player && player.id === captainId} />
                 </span>
                 {size === 'md' && (
                   <span style={{ fontSize: labelPx, lineHeight: 1.3 }} className="flex items-center gap-1 whitespace-nowrap rounded-[5px] bg-ink/80 py-[1px] pl-1.5 pr-[3px] font-semibold text-white">
@@ -414,20 +551,43 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
               </button>
             )
           })}
-          {mode === 'draw' && canDraw && (
+          {ball && (
+            <span {...itemHandlers('ball', 'ball')} aria-label="Ball" style={{ ...at(ball.x, ball.y), touchAction: 'none' }}
+              className={`absolute z-[4] -translate-x-1/2 -translate-y-1/2 ${canDraw && mode === 'move' ? 'cursor-grab' : ''} ${draggingItem('ball', 'ball') ? 'opacity-25' : ''}`}>
+              <Ball px={Math.round(mag * (size === 'sm' ? 0.55 : 0.45))} />
+            </span>
+          )}
+          {mode !== 'move' && canDraw && (
             <div
-              className="absolute inset-0 z-10 cursor-crosshair"
+              className={`absolute inset-0 z-10 ${mode === 'text' ? 'cursor-text' : 'cursor-crosshair'}`}
               style={{ touchAction: 'none' }}
-              aria-label="Drawing area: drag to draw an arrow, tap an arrow to rub it out"
+              aria-label={mode === 'text' ? 'Tap to add a note' : 'Drawing area: drag to draw an arrow, tap an arrow to rub it out'}
               onPointerDown={drawStart}
               onPointerMove={drawMove}
               onPointerUp={drawEnd}
               onPointerCancel={() => { strokeRef.current = null; setStroke(null) }}
             />
           )}
+          {editing && (
+            <form
+              onSubmit={(e) => { e.preventDefault(); saveLabel(editing) }}
+              style={{ left: `${Math.min(Math.max(editing.x, 30), 70)}%`, top: `${Math.min(100 - editing.y, 88)}%` }}
+              className="absolute z-20 flex w-[min(260px,90%)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-xl bg-paper p-1.5 shadow-[0_8px_24px_rgba(0,0,0,.35)]"
+            >
+              <input autoFocus aria-label="Note text" maxLength={40} value={editing.text} placeholder="Press here"
+                onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null) }}
+                className="!min-h-10 flex-1 !px-2 text-[15px]" />
+              {labels.some((l) => l.id === editing.id) && (
+                <button type="button" aria-label="Delete note" onClick={() => saveLabel({ ...editing, text: '' })} className="grid size-10 place-items-center rounded-lg text-loss hover:bg-loss/5"><Trash2 size={18} /></button>
+              )}
+              <button type="submit" className="min-h-10 rounded-lg bg-kit px-3 text-sm font-semibold text-white">Done</button>
+            </form>
+          )}
         </div>
       </div>
       </div>
+
       {bench && (
         <div className={`mx-auto mt-3 ${full ? 'max-w-[680px] lg:mx-0 lg:mt-14 lg:w-[320px] lg:shrink-0' : 'max-w-[680px]'}`}>
           <div className="flex flex-wrap gap-x-1 gap-y-2 rounded-xl border border-line bg-paper p-2" aria-label="Bench">
@@ -451,7 +611,7 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
                   className={`flex w-[74px] cursor-grab flex-col items-center gap-1 rounded-lg px-1 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-kit active:cursor-grabbing
                     ${selected ? 'bg-sun/30' : 'hover:bg-chalk'} ${dragging ? 'opacity-25' : ''}`}
                 >
-                  <Magnet player={p} px={38} />
+                  <Magnet player={p} px={38} captain={p.id === captainId} />
                   <span className="max-w-full truncate text-[12.5px] font-semibold leading-4 text-ink">{surname(p.name)}</span>
                   <span className={`rounded-[3px] px-1 font-cond text-[10px] font-bold leading-[14px] ${fit != null ? FIT_BADGE(fit) : 'text-muted'}`}>
                     {fit != null ? `${Math.round(fit * 100)}%` : p.positions[0] ?? '–'}
@@ -464,8 +624,11 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
       )}
 
       {drag?.moved && (
-        <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2" style={{ left: drag.x, top: drag.y }}>
-          <Magnet player={ghostPlayer} px={mag} ghost />
+        <div className="pointer-events-none fixed z-[60] -translate-x-1/2 -translate-y-1/2" style={{ left: drag.x, top: drag.y }}>
+          {drag.kind !== 'item' ? <Magnet player={ghostPlayer} px={mag} ghost />
+            : drag.item === 'opp' ? <OppMagnet n={opponents.find((o) => o.id === drag.id)?.n ?? 0} px={oppMag} />
+            : drag.item === 'ball' ? <Ball px={Math.round(mag * 0.45)} />
+            : <span className="rounded-md bg-white px-2 py-0.5 font-semibold text-ink shadow-lg" style={{ fontSize: labelPx * 1.05 }}>{labels.find((l) => l.id === drag.id)?.text}</span>}
         </div>
       )}
     </div>

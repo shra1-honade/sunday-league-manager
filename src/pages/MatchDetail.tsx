@@ -3,13 +3,17 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Board } from '../components/Board'
 import { confirmDialog } from '../components/Confirm'
+import { RolesEditor, SubsEditor } from '../components/MatchPlan'
+import { PhaseTabs } from '../components/PhaseTabs'
 import { ShareSheet } from '../components/ShareSheet'
 import { Button, Empty, Field, InsightList, Panel, Segmented, Stepper, fmtDate, resultWord } from '../components/ui'
 import { slotsOf } from '../lib/formations'
 import { matchInsights } from '../lib/insights'
+import { matchLength, minutesPlayed } from '../lib/minutes'
+import { phaseSlots } from '../lib/phases'
 import { matchHeading, type SheetInput } from '../lib/share'
 import { resultOf } from '../lib/stats'
-import { useStore } from '../store'
+import { draftFromMatch, useStore } from '../store'
 import { POSITIONS, type Match, type PlayerMatchStat, type Position } from '../types'
 
 function CardToggle({ color, on, disabled, onChange, label }: { color: 'yellow' | 'red'; on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -36,6 +40,7 @@ export default function MatchDetail() {
   const match = matches.find((m) => m.id === id)
   const [addId, setAddId] = useState('')
   const [sharing, setSharing] = useState(false)
+  const [phaseId, setPhaseId] = useState<string | null>(null)
   const teamName = useStore((s) => s.teamName)
 
   const insights = useMemo(
@@ -54,6 +59,12 @@ export default function MatchDetail() {
       slots: slotsOf(match),
       assignments: match.lineup,
       arrows: match.arrows ?? [],
+      opponents: match.opponents,
+      ball: match.ball,
+      labels: match.labels,
+      phases: match.phases,
+      roles: match.roles,
+      subPlan: match.subs,
       players,
       subs: pick(match.bench),
       unavailable: [],
@@ -73,6 +84,22 @@ export default function MatchDetail() {
   const played = match.status === 'played'
   const res = resultOf(match)
   const scorerGoals = match.stats.reduce((a, s) => a + s.goals, 0)
+  const mins = minutesPlayed(match)
+  const len = matchLength(match)
+  const squad = match.stats.map((s) => byId.get(s.playerId)).filter((p): p is NonNullable<typeof p> => !!p)
+  const starterPlayers = match.stats.filter((s) => s.started).map((s) => byId.get(s.playerId)).filter((p): p is NonNullable<typeof p> => !!p)
+  const benchPlayers = match.stats.filter((s) => !s.started).map((s) => byId.get(s.playerId)).filter((p): p is NonNullable<typeof p> => !!p)
+  const phase = match.phases?.find((p) => p.id === phaseId)
+  function setSubs(subs: NonNullable<Match['subs']>) {
+    // anyone brought on counts as having played, in the position of the player they replaced
+    const posOf = (id: string | null) => match!.stats.find((s) => s.playerId === id)?.pos ?? null
+    const stats = match!.stats.map((s) => {
+      const e = subs.find((x) => x.on === s.playerId)
+      if (!e || s.started || s.pos) return s
+      return { ...s, pos: posOf(e.off) ?? byId.get(s.playerId)?.positions[0] ?? 'CM' }
+    })
+    update({ subs, stats })
+  }
 
   return (
     <div className="space-y-6">
@@ -81,7 +108,7 @@ export default function MatchDetail() {
           <ArrowLeft size={18} /> Matches
         </Link>
         <div className="flex gap-1">
-          <Button size="sm" variant="quiet" onClick={() => { setDraft({ formationId: match.formationId, shape: slots, assignments: { ...match.lineup }, arrows: match.arrows ?? [] }); navigate('/tactics') }}>
+          <Button size="sm" variant="quiet" onClick={() => { setDraft(draftFromMatch(match, slots)); navigate('/tactics') }}>
             <Shirt size={16} /> Edit team on board
           </Button>
           <Button size="sm" variant="quiet" className="!text-loss hover:!bg-loss/5" aria-label="Delete match"
@@ -126,12 +153,15 @@ export default function MatchDetail() {
               const p = byId.get(s.playerId)
               const on = s.started || s.pos !== null
               return (
-                <li key={s.playerId} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5 xl:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] ${on ? '' : 'bg-chalk/60'}`}>
+                <li key={s.playerId} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5 2xl:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] ${on ? '' : 'bg-chalk/60'}`}>
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="w-6 text-right font-cond text-lg font-bold text-muted">{p?.number}</span>
                     <div className="min-w-0">
                       <div className={`truncate font-semibold ${on ? '' : 'text-muted'}`}>{p?.name ?? 'Former player'}</div>
-                      <div className="text-xs text-muted">{s.started ? 'Started' : on ? 'Came on' : 'Sub, didn’t play'}</div>
+                      <div className="text-xs text-muted">
+                        {s.started ? 'Started' : on ? 'Came on' : 'Sub, didn’t play'}
+                        {played && on && (mins.get(s.playerId) != null ? `, ${mins.get(s.playerId)} min` : ', add the minute below')}
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 justify-self-end">
@@ -147,7 +177,7 @@ export default function MatchDetail() {
                     </select>
                   </div>
                   {played && on && (
-                    <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 xl:col-span-3 xl:justify-self-end">
+                    <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 2xl:col-span-3 2xl:justify-self-end">
                       <span className="flex items-center gap-1.5 text-sm text-muted">Goals <Stepper label="goals" value={s.goals} onChange={(goals) => updateStat(s.playerId, { goals })} /></span>
                       <span className="flex items-center gap-1.5 text-sm text-muted">Assists <Stepper label="assists" value={s.assists} onChange={(assists) => updateStat(s.playerId, { assists })} /></span>
                       <select aria-label={`${p?.name} rating`} value={s.rating ?? ''} onChange={(e) => updateStat(s.playerId, { rating: e.target.value ? Number(e.target.value) : undefined })} className="!w-[96px]">
@@ -178,8 +208,23 @@ export default function MatchDetail() {
         <Panel title="Starting line-up" action={
           <Button size="sm" variant="quiet" onClick={() => setSharing((v) => !v)} aria-expanded={sharing}><Share2 size={16} /> Share team</Button>
         }>
-          <Board slots={slots} assignments={match.lineup} players={players} size="sm" arrows={match.arrows ?? []} />
+          <PhaseTabs phases={match.phases ?? []} active={phase?.id ?? null} onSelect={setPhaseId} />
+          <Board slots={phaseSlots(slots, phase)} assignments={match.lineup} players={players} size="sm" scene={phase ?? match} captainId={match.roles?.captain} />
           {sheet && <div className="mt-4"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
+        </Panel>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2 md:items-start">
+        <Panel title="Substitutions" action={
+          <label className="flex items-center gap-2 text-sm text-muted">Match length
+            <input type="number" inputMode="numeric" min={20} max={120} value={len} onChange={(e) => update({ length: Math.max(20, Math.min(120, Number(e.target.value) || 90)) })} className="!min-h-9 !w-16 !py-1 text-right" />
+          </label>
+        }>
+          <SubsEditor subs={match.subs ?? []} starters={starterPlayers} bench={benchPlayers} length={len} onChange={setSubs}
+            empty={played ? 'Log who came on and when, and everyone’s minutes are worked out for you.' : 'Plan who comes on and when.'} />
+        </Panel>
+        <Panel title="Captain and set pieces">
+          <RolesEditor roles={match.roles ?? {}} options={squad} onChange={(roles) => update({ roles })} />
         </Panel>
       </div>
 

@@ -121,3 +121,57 @@ describe('arrows', () => {
     expect(arrowAt([a], { x: 40, y: 35 })).toBeUndefined()
   })
 })
+
+import { createPhase, phaseSlots } from './phases'
+import { minutesPlayed, seasonMinutes } from './minutes'
+
+describe('phases', () => {
+  const kinds = ['attack', 'defend', 'corner-for', 'corner-against', 'free-kick', 'kick-off', 'custom'] as const
+  for (const fmt of [11, 9, 7] as const) {
+    it(`places every ${fmt}-a-side player on the pitch for each phase`, () => {
+      const f = formationsFor(fmt)[0]
+      const a = Object.fromEntries(f.slots.map((s, i) => [s.id, `p${i}`]))
+      for (const k of kinds) {
+        const ph = createPhase(k, f.slots, a)
+        expect(Object.keys(ph.positions).sort(), k).toEqual(f.slots.map((s) => s.id).sort())
+        for (const p of Object.values(ph.positions)) { expect(p.x).toBeGreaterThanOrEqual(3); expect(p.y).toBeLessThanOrEqual(97) }
+        const placed = new Set(Object.values(ph.positions).map((p) => `${p.x},${p.y}`))
+        expect(placed.size, `${k} overlaps`).toBe(f.slots.length)
+      }
+    })
+  }
+  it('corner for: keeper back, taker in the corner, centre-backs in the box', () => {
+    const f = gf('4-4-2')
+    const a = Object.fromEntries(f.slots.map((s, i) => [s.id, `p${i}`]))
+    const ph = createPhase('corner-for', f.slots, a, { cornersRight: a.LM1! })
+    expect(ph.positions.LM1).toEqual({ x: 93, y: 95 })
+    expect(ph.positions.GK1.y).toBeLessThan(20)
+    expect(ph.ball).toEqual({ x: 98.5, y: 98.5 })
+    const s = phaseSlots(f.slots, ph)
+    expect(s.find((x) => x.id === 'LM1')!.pos).toBe('LM')
+  })
+  it('kick-off keeps everyone in our half', () => {
+    const f = gf('4-3-3')
+    const ph = createPhase('kick-off', f.slots, {})
+    expect(Math.max(...Object.values(ph.positions).map((p) => p.y))).toBeLessThan(50)
+  })
+})
+
+describe('minutes', () => {
+  const base = { id: 'm', date: '2026-01-01', opponent: 'X', venue: 'H' as const, status: 'played' as const, formationId: '4-4-2', lineup: {}, bench: [], goalsFor: 0, goalsAgainst: 0, notes: '', whatWorked: '', toImprove: '' }
+  it('works out minutes from substitutions', () => {
+    const m = { ...base, length: 90, subs: [{ id: 's', minute: 60, off: 'a', on: 'c' }], stats: [
+      { playerId: 'a', pos: 'ST' as const, started: true, goals: 0, assists: 0 },
+      { playerId: 'b', pos: 'CB' as const, started: true, goals: 0, assists: 0 },
+      { playerId: 'c', pos: 'ST' as const, started: false, goals: 0, assists: 0 },
+      { playerId: 'd', pos: null, started: false, goals: 0, assists: 0 },
+      { playerId: 'e', pos: 'CM' as const, started: false, goals: 0, assists: 0 },
+    ] }
+    const mins = minutesPlayed(m)
+    expect([...mins]).toEqual([['a', 60], ['b', 90], ['c', 30], ['d', 0], ['e', null]])
+    const players = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id, positions: [], rating: 5, foot: 'R' as const, active: true }))
+    const season = seasonMinutes(players, [m])
+    expect(season.get('c')).toEqual({ minutes: 30, possible: 90, share: 1 / 3, unknown: 0 })
+    expect(season.get('e')!.unknown).toBe(1)
+  })
+})

@@ -2,6 +2,8 @@ import { BookOpen, RotateCcw, Share2, Sparkles, Trash2, Wand2 } from 'lucide-rea
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Board } from '../components/Board'
+import { RolesEditor, SubsEditor } from '../components/MatchPlan'
+import { PhaseTabs } from '../components/PhaseTabs'
 import { FormationDiagram } from '../components/FormationDiagram'
 import { ShareSheet } from '../components/ShareSheet'
 import { Button, Empty, Field, Panel, Segmented } from '../components/ui'
@@ -10,10 +12,12 @@ import { guideFor } from '../lib/guide'
 import { POSITION_LABEL } from '../lib/positions'
 import { Tags } from './Guide'
 import { matchHeading, type SheetInput } from '../lib/share'
+import { seasonMinutes } from '../lib/minutes'
+import { createPhase, phaseSlots } from '../lib/phases'
 import { autoPick, evaluate, reshape, suggestFormations } from '../lib/lineup'
 import { playerStats } from '../lib/stats'
-import { useStore } from '../store'
-import { FORMATS, type Assignments, type Format, type Slot } from '../types'
+import { defaultLength, useStore } from '../store'
+import { FORMATS, type Assignments, type Format, type Phase, type PhaseKind, type Scene, type Slot } from '../types'
 
 export default function Tactics() {
   const { players, matches, draft, setDraft, saveDraftAsMatch, setFormat } = useStore()
@@ -51,11 +55,55 @@ export default function Tactics() {
       arrows: draft.arrows ?? [],
       players,
       subs: bench,
+      roles: draft.roles,
+      subPlan: draft.subPlan,
+      opponents: draft.opponents,
+      ball: draft.ball,
+      labels: draft.labels,
+      phases: draft.phases,
       unavailable: draft.unavailable.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p && p.active),
     }
   }, [sharing, draft, players, matches, teamName])
 
   const update = (shape: Slot[], assignments: Assignments) => { setNotice(''); setDraft({ shape, assignments }) }
+
+  // ---- extra boards (phases and set pieces) ----
+  const [phaseId, setPhaseId] = useState<string | null>(null)
+  const phases = draft.phases ?? []
+  const phase = phases.find((p) => p.id === phaseId)
+  const boardSlots = phaseSlots(slots, phase)
+  const scene: Scene = phase ?? { arrows: draft.arrows, opponents: draft.opponents, ball: draft.ball, labels: draft.labels }
+  const setPhase = (id: string, patch: Partial<Phase>) => setDraft({ phases: phases.map((p) => (p.id === id ? { ...p, ...patch } : p)) })
+  function updateInPhase(next: Slot[], assignments: Assignments) {
+    setNotice('')
+    const known = new Set(slots.map((s) => s.id))
+    const added = next.filter((s) => !known.has(s.id))
+    const positions = Object.fromEntries(next.map((s) => [s.id, { x: s.x, y: s.y }]))
+    setDraft({
+      shape: added.length ? [...slots, ...added] : slots,
+      assignments,
+      phases: phases.map((p) => (p.id === phase!.id ? { ...p, positions } : p)),
+    })
+  }
+  const onScene = (sc: Scene) => (phase ? setPhase(phase.id, sc) : setDraft({ arrows: sc.arrows, opponents: sc.opponents, ball: sc.ball, labels: sc.labels }))
+  function addPhase(kind: PhaseKind) {
+    const ph = createPhase(kind, slots, draft.assignments, draft.roles)
+    setDraft({ phases: [...phases, ph] })
+    setPhaseId(ph.id)
+  }
+  function resetPhase(id: string) {
+    const ph = phases.find((p) => p.id === id)
+    if (!ph) return
+    const fresh = createPhase(ph.kind, slots, draft.assignments, draft.roles)
+    setPhase(id, { positions: fresh.positions, ball: ph.ball ?? fresh.ball })
+  }
+
+  // ---- match plan ----
+  const roles = draft.roles ?? {}
+  const subPlan = draft.subPlan ?? []
+  const byIdP = new Map(players.map((p) => [p.id, p]))
+  const starters = slots.map((s) => byIdP.get(draft.assignments[s.id] ?? '')).filter((p): p is NonNullable<typeof p> => !!p)
+  const gameTime = useMemo(() => seasonMinutes(players, matches), [players, matches])
 
   function changeFormat(f: Format) {
     setFormat(f)
@@ -134,15 +182,21 @@ export default function Tactics() {
 
         <div className="-mx-2 sm:mx-0">
         <Board
-          slots={slots}
+          slots={boardSlots}
           assignments={draft.assignments}
           players={players}
           bench={bench}
           maxPlayers={format}
-          onChange={update}
+          onChange={phase ? updateInPhase : update}
           onNotice={setNotice}
-          arrows={draft.arrows ?? []}
-          onArrowsChange={(arrows) => setDraft({ arrows })}
+          scene={scene}
+          onSceneChange={onScene}
+          captainId={roles.captain}
+          header={
+            <PhaseTabs phases={phases} active={phase?.id ?? null} onSelect={setPhaseId} onAdd={addPhase} onReset={resetPhase}
+              onRename={(id, name) => setPhase(id, { name })}
+              onDelete={(id) => { setDraft({ phases: phases.filter((p) => p.id !== id) }); setPhaseId(null) }} />
+          }
         />
         </div>
         <p className="mx-auto mt-2 max-w-[680px] text-sm text-muted" aria-live="polite">
@@ -156,7 +210,7 @@ export default function Tactics() {
           {filled < slots.length && filled > 0 && (
             <Button onClick={() => setDraft({ assignments: autoPick(formation, available, stats, draft.assignments).assignments })}>Fill gaps</Button>
           )}
-          <Button onClick={() => usePreset(draft.formationId)} title="Put magnets back in the formation's places">
+          <Button onClick={() => (phase ? resetPhase(phase.id) : usePreset(draft.formationId))} title="Put magnets back in the formation's places">
             <RotateCcw size={17} /> Tidy up
           </Button>
           <Button variant="quiet" onClick={() => setDraft({ assignments: {} })} disabled={filled === 0}>
@@ -189,6 +243,17 @@ export default function Tactics() {
           )}
           {sheet && filled > 0 && <div className="mt-4"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
         </div>
+
+        <div className="mx-auto mt-6 grid max-w-[680px] gap-5">
+          <Panel title="Captain and set pieces">
+            <RolesEditor roles={roles} options={starters.length ? [...starters, ...bench] : available} onChange={(r) => setDraft({ roles: r })} />
+            <p className="mt-2 text-sm text-muted">The captain wears a yellow C on the board and in the shared picture.</p>
+          </Panel>
+          <Panel title="Sub plan" action={<span className="text-sm text-muted">{defaultLength(format)} minute game</span>}>
+            <SubsEditor subs={subPlan} starters={starters} bench={bench} length={defaultLength(format)} onChange={(subPlan) => setDraft({ subPlan })}
+              empty="Plan who comes on and when, so everyone gets a fair game. It’s saved with the match and shared with the team." />
+          </Panel>
+        </div>
       </div>
 
       <div className="space-y-5">
@@ -218,6 +283,7 @@ export default function Tactics() {
         </Panel>
 
         <Panel title="Who can play" action={<span className="text-sm text-muted">{available.length} of {active.length}</span>}>
+          <p className="-mt-1 mb-2 text-sm text-muted">The % is each player’s share of minutes this season, so you can spread game time fairly.</p>
           <ul className="-mx-1">
             {active
               .slice()
@@ -231,6 +297,7 @@ export default function Tactics() {
                       <span className="w-6 text-right font-cond font-bold text-muted">{p.number}</span>
                       <span className={`flex-1 truncate ${out ? 'text-muted line-through' : ''}`}>{p.name}</span>
                       <span className="text-sm text-muted">{p.positions.slice(0, 2).join(', ')}</span>
+                      <GameTimeTag share={gameTime.get(p.id)?.share ?? null} />
                     </label>
                   </li>
                 )
@@ -239,6 +306,16 @@ export default function Tactics() {
         </Panel>
       </div>
     </div>
+  )
+}
+
+function GameTimeTag({ share }: { share: number | null }) {
+  if (share == null) return <span className="w-11 text-right text-xs text-muted">new</span>
+  const pct = Math.round(share * 100)
+  return (
+    <span title={`${pct}% of possible minutes this season`} className={`w-11 rounded px-1 py-0.5 text-right font-cond text-sm font-bold ${pct < 40 ? 'bg-bib/15 text-[#9a3d0b]' : 'text-muted'}`}>
+      {pct}%
+    </span>
   )
 }
 

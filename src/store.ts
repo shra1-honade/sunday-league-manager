@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Arrow, Assignments, Format, Match, Player, PlayerMatchStat, Slot } from './types'
+import type { Arrow, BoardPoint, Label, Marker, Phase, Roles, SubEvent, Assignments, Format, Match, Player, PlayerMatchStat, Slot } from './types'
 import { shapeLabel, slotsOf } from './lib/formations'
 
 export function uid(): string {
@@ -16,6 +16,14 @@ export interface Draft {
   shape?: Slot[]
   /** Runs and passes drawn on the board. */
   arrows?: Arrow[]
+  opponents?: Marker[]
+  ball?: BoardPoint | null
+  labels?: Label[]
+  /** Extra boards: phases of play and set pieces. */
+  phases?: Phase[]
+  roles?: Roles
+  /** Planned substitutions. */
+  subPlan?: SubEvent[]
   assignments: Assignments
   /** Players marked unavailable for the next game. */
   unavailable: string[]
@@ -98,11 +106,18 @@ export const useStore = create<AppData & Actions>()(
           formationId: shapeLabel(slots),
           shape: slots,
           arrows: draft.arrows ?? [],
+          opponents: draft.opponents ?? [],
+          ball: draft.ball ?? null,
+          labels: draft.labels ?? [],
+          phases: draft.phases ?? [],
+          roles: draft.roles ?? {},
+          subs: draft.subPlan ?? [],
+          length: defaultLength(get().format ?? 11),
           lineup: { ...draft.assignments },
           bench,
           goalsFor: 0,
           goalsAgainst: 0,
-          stats: statsFromLineup(slots, draft.assignments, bench),
+          stats: withPlannedSubs(statsFromLineup(slots, draft.assignments, bench), draft.subPlan ?? []),
           notes: '',
           whatWorked: '',
           toImprove: '',
@@ -131,4 +146,25 @@ export function exportData(): AppData {
 export function isAppData(x: unknown): x is AppData {
   const d = x as AppData
   return !!d && Array.isArray(d.players) && Array.isArray(d.matches)
+}
+
+/** Usual Sunday league match length by players per side. */
+export const defaultLength = (format: Format) => (format === 11 ? 90 : format === 9 ? 60 : 50)
+
+/** The board extras a match carries, to load it back onto the board. */
+export function draftFromMatch(m: Match, slots: Slot[]): Partial<Draft> {
+  return {
+    formationId: m.formationId, shape: slots, assignments: { ...m.lineup },
+    arrows: m.arrows ?? [], opponents: m.opponents ?? [], ball: m.ball ?? null, labels: m.labels ?? [],
+    phases: m.phases ?? [], roles: m.roles ?? {}, subPlan: m.status === 'planned' ? (m.subs ?? []) : [],
+  }
+}
+
+/** Players due to come on in the sub plan count as playing, in the position of the player they replace. */
+function withPlannedSubs(stats: PlayerMatchStat[], subs: SubEvent[]): PlayerMatchStat[] {
+  return stats.map((s) => {
+    const e = subs.find((x) => x.on === s.playerId)
+    if (!e || s.started || s.pos) return s
+    return { ...s, pos: stats.find((x) => x.playerId === e.off)?.pos ?? null }
+  })
 }

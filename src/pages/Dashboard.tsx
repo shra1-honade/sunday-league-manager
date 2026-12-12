@@ -8,7 +8,7 @@ import { slotsOf } from '../lib/formations'
 import { teamTrends } from '../lib/insights'
 import { suggestFormations } from '../lib/lineup'
 import { playedMatches, playerStats, resultOf, teamRecord } from '../lib/stats'
-import { useStore } from '../store'
+import { draftFromMatch, useStore } from '../store'
 
 export default function Dashboard() {
   const { players, matches, replaceAll, setDraft } = useStore()
@@ -57,14 +57,14 @@ export default function Dashboard() {
                 {next.bench.length > 0 && `, ${next.bench.length} on the bench`}.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="primary" onClick={() => { setDraft({ formationId: next.formationId, shape: slotsOf(next), assignments: { ...next.lineup }, arrows: next.arrows ?? [] }); navigate('/tactics') }}>
+                <Button variant="primary" onClick={() => { setDraft(draftFromMatch(next, slotsOf(next))); navigate('/tactics') }}>
                   Change the team
                 </Button>
                 <Link to={`/matches/${next.id}`}><Button>Enter the result</Button></Link>
               </div>
             </div>
             <div className="mx-auto w-full max-w-[220px]">
-              <Board slots={slotsOf(next)} assignments={next.lineup} players={players} size="sm" arrows={next.arrows ?? []} />
+              <Board slots={slotsOf(next)} assignments={next.lineup} players={players} size="sm" scene={next} captainId={next.roles?.captain} />
             </div>
           </>
         ) : (
