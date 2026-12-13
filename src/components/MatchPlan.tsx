@@ -1,4 +1,5 @@
-import { Plus, X } from 'lucide-react'
+import { ChevronDown, Plus, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { uid } from '../store'
 import type { Player, Roles, SubEvent } from '../types'
 
@@ -100,4 +101,63 @@ export function subLine(s: SubEvent, byId: Map<string, Player>): string {
   const on = byId.get(s.on)?.name ?? 'Sub'
   const off = s.off ? byId.get(s.off)?.name : undefined
   return `${s.minute}’ ${on} on${off ? ` for ${off}` : ''}`
+}
+
+function Fold({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="border-t border-line first:border-t-0">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-14 w-full items-center gap-3 py-2 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-ink">{title}</span>
+          <span className="block truncate text-sm text-muted">{summary}</span>
+        </span>
+        <ChevronDown size={20} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="pb-4">{children}</div>}
+    </div>
+  )
+}
+
+/** Captain, set-piece takers and subs in one card, each folded to a one-line summary. */
+export function MatchPlanCard({ roles, onRoles, roleOptions, subs, onSubs, starters, bench, length, onLength, byId, subsEmpty }: {
+  roles: Roles
+  onRoles: (r: Roles) => void
+  roleOptions: Player[]
+  subs: SubEvent[]
+  onSubs: (s: SubEvent[]) => void
+  starters: Player[]
+  bench: Player[]
+  length: number
+  onLength?: (n: number) => void
+  byId: Map<string, Player>
+  subsEmpty: string
+}) {
+  const short = (id?: string) => (id ? byId.get(id)?.name.split(/\s+/).slice(-1)[0] : undefined)
+  const roleBits = [
+    roles.captain && `Captain ${short(roles.captain)}`,
+    roles.penalties && `pens ${short(roles.penalties)}`,
+    roles.freeKicks && `free kicks ${short(roles.freeKicks)}`,
+    (roles.cornersLeft || roles.cornersRight) && `corners ${[short(roles.cornersLeft), short(roles.cornersRight)].filter(Boolean).join(' and ')}`,
+  ].filter(Boolean) as string[]
+  const sorted = [...subs].sort((a, b) => a.minute - b.minute)
+  const subSummary = sorted.length
+    ? sorted.slice(0, 2).map((e) => `${e.minute}’ ${short(e.on)}`).join(', ') + (sorted.length > 2 ? ` and ${sorted.length - 2} more` : '')
+    : 'None yet'
+  return (
+    <section className="rounded-2xl border border-line bg-paper px-4 sm:px-5">
+      <Fold title="Captain and set pieces" summary={roleBits.length ? roleBits.join(', ') : 'Not set'}>
+        <RolesEditor roles={roles} options={roleOptions} onChange={onRoles} />
+      </Fold>
+      <Fold title="Substitutions" summary={subSummary}>
+        {onLength && (
+          <label className="mb-3 flex items-center gap-2 text-sm text-muted">Match length
+            <input type="number" inputMode="numeric" min={20} max={120} value={length} onChange={(e) => onLength(Math.max(20, Math.min(120, Number(e.target.value) || 90)))} className="!min-h-9 !w-16 !py-1 text-right" />
+            minutes
+          </label>
+        )}
+        <SubsEditor subs={subs} starters={starters} bench={bench} length={length} onChange={onSubs} empty={subsEmpty} />
+      </Fold>
+    </section>
+  )
 }

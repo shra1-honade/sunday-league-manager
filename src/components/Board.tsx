@@ -1,4 +1,5 @@
-import { Maximize2, Minimize2, MoveUpRight, Pencil, Plus, Trash2, Type, Undo2, X } from 'lucide-react'
+import { Maximize2, Minimize2, MoveUpRight, Pencil, Trash2, Type, Undo2, X } from 'lucide-react'
+import { Popover, menuItem } from './Sheet'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { ARROW_COLOR, ARROW_COLOR_NAME, DASH, arrowAt, arrowGeometry, simplifyStroke, strokeLength } from '../lib/arrows'
 import { formationsFor, inferPosition } from '../lib/formations'
@@ -424,40 +425,52 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
         {canDraw && (
           <div role="radiogroup" aria-label="Board tool" className="inline-flex rounded-[10px] bg-chalk p-1">
             <button type="button" role="radio" aria-label="Move players" aria-checked={mode === 'move'} onClick={() => setMode('move')} className={toolBtn(mode === 'move')}>
-              <MoveUpRight size={16} className="rotate-45" /> Move<span className="hidden sm:inline"> players</span>
+              <MoveUpRight size={16} className="rotate-45" /> Move
             </button>
             <button type="button" role="radio" aria-label="Draw arrows" aria-checked={mode === 'draw'} onClick={() => { setMode('draw'); setSel(null) }} className={toolBtn(mode === 'draw')}>
-              <Pencil size={16} /> Draw<span className="hidden sm:inline"> arrows</span>
+              <Pencil size={16} /> Draw
             </button>
-            <button type="button" role="radio" aria-label="Add notes" aria-checked={mode === 'text'} onClick={() => { setMode('text'); setSel(null) }} className={toolBtn(mode === 'text')}>
+            <button type="button" role="radio" aria-label="Add notes" aria-checked={mode === 'text'} onClick={() => { setMode('text'); setSel(null); onNotice?.('Tap the pitch to add a note, like “Press here”. Tap a note to change it.') }} className={toolBtn(mode === 'text')}>
               <Type size={16} /> Text
             </button>
           </div>
+        )}
+        {canDraw && mode === 'move' && (
+          <Popover label="Opposition and ball" className={chip} button={<>
+            <span className="magnet-opp size-4 rounded-full" aria-hidden />
+            <span className="hidden sm:inline">Opposition</span>
+            {(opponents.length > 0 || ball) && <span className="rounded-full bg-chalk px-1.5 text-xs tabular-nums">{opponents.length}{ball ? ' + ball' : ''}</span>}
+          </>}>
+            {(close) => (
+              <>
+                <button type="button" className={menuItem} onClick={addOpponent}>
+                  <span className="magnet-opp size-5 rounded-full" aria-hidden /> Add opponent
+                </button>
+                <button type="button" className={menuItem} aria-pressed={!!ball} onClick={() => { setScene({ ball: ball ? null : { x: 50, y: 50 } }); close() }}>
+                  <Ball px={20} /> {ball ? 'Remove ball' : 'Add ball'}
+                </button>
+                <p className="px-2.5 pb-1 pt-2 text-sm font-semibold text-muted">Place their whole team</p>
+                <div className="grid grid-cols-3 gap-1 px-1 pb-1">
+                  {formationsFor(maxPlayers as Format).map((f) => (
+                    <button key={f.id} type="button" onClick={() => { theirShape(f.id); close() }}
+                      className="min-h-10 rounded-lg border border-line text-sm font-semibold tabular-nums hover:border-ink/30">{f.id}</button>
+                  ))}
+                </div>
+                {opponents.length > 0 && (
+                  <button type="button" className={`${menuItem} !text-loss`} onClick={() => { setScene({ opponents: [] }); close() }}>
+                    <X size={18} /> Clear opponents
+                  </button>
+                )}
+                <p className="px-2.5 pb-1 pt-1 text-xs text-muted">Drag a red magnet or the ball off the pitch to remove it.</p>
+              </>
+            )}
+          </Popover>
         )}
         <button type="button" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'}
           className={`ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold ${full ? 'bg-kit text-white hover:bg-kit-deep' : 'border border-line bg-paper text-ink hover:border-ink/30'}`}>
           {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}<span className={full ? '' : 'hidden sm:inline'}>{full ? 'Done' : 'Full screen'}</span>
         </button>
       </div>
-      {canDraw && mode === 'move' && (
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <button type="button" className={chip} onClick={addOpponent} aria-label="Add opponent">
-            <span className="magnet-opp size-4 rounded-full" aria-hidden /> <Plus size={15} className="-ml-1" /><span className="hidden sm:inline">Opponent</span>
-          </button>
-          <select aria-label="Place their formation" value="" onChange={(e) => theirShape(e.target.value)} className="!min-h-10 !w-auto !py-0 !pl-2.5 !pr-7 text-sm font-semibold">
-            <option value="">Their shape…</option>
-            {formationsFor(maxPlayers as Format).map((f) => <option key={f.id} value={f.id}>{f.id}</option>)}
-          </select>
-          <button type="button" className={chip} aria-pressed={!!ball} aria-label={ball ? 'Remove ball' : 'Add ball'} onClick={() => setScene({ ball: ball ? null : { x: 50, y: 50 } })}>
-            <Ball px={16} /><span className="hidden sm:inline">{ball ? 'Remove ball' : 'Ball'}</span>
-          </button>
-          {opponents.length > 0 && (
-            <button type="button" className={quiet} onClick={() => setScene({ opponents: [] })} aria-label="Clear opponents">
-              <X size={17} /><span className="hidden sm:inline">Clear opponents</span>
-            </button>
-          )}
-        </div>
-      )}
       {canDraw && mode === 'draw' && (
         <div className="flex w-full flex-wrap items-center gap-1.5 sm:gap-2">
           <div role="radiogroup" aria-label="Arrow type" className="inline-flex rounded-[10px] bg-chalk p-1">
@@ -483,9 +496,6 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
             <Trash2 size={18} /><span className="hidden sm:inline">Clear arrows</span>
           </button>
         </div>
-      )}
-      {canDraw && mode === 'text' && (
-        <p className="flex min-h-10 items-center text-sm text-muted">Tap the pitch to add a note, like “Press here” or “Stay wide”. Tap a note to change it.</p>
       )}
     </div>
   )

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Board } from '../components/Board'
 import { confirmDialog } from '../components/Confirm'
-import { RolesEditor, SubsEditor } from '../components/MatchPlan'
+import { MatchPlanCard } from '../components/MatchPlan'
 import { PhaseTabs } from '../components/PhaseTabs'
 import { ShareSheet } from '../components/ShareSheet'
 import { Button, Empty, Field, InsightList, Panel, Segmented, Stepper, fmtDate, resultWord } from '../components/ui'
@@ -214,19 +214,10 @@ export default function MatchDetail() {
         </Panel>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 md:items-start">
-        <Panel title="Substitutions" action={
-          <label className="flex items-center gap-2 text-sm text-muted">Match length
-            <input type="number" inputMode="numeric" min={20} max={120} value={len} onChange={(e) => update({ length: Math.max(20, Math.min(120, Number(e.target.value) || 90)) })} className="!min-h-9 !w-16 !py-1 text-right" />
-          </label>
-        }>
-          <SubsEditor subs={match.subs ?? []} starters={starterPlayers} bench={benchPlayers} length={len} onChange={setSubs}
-            empty={played ? 'Log who came on and when, and everyone’s minutes are worked out for you.' : 'Plan who comes on and when.'} />
-        </Panel>
-        <Panel title="Captain and set pieces">
-          <RolesEditor roles={match.roles ?? {}} options={squad} onChange={(roles) => update({ roles })} />
-        </Panel>
-      </div>
+      <MatchPlanCard roles={match.roles ?? {}} onRoles={(roles) => update({ roles })} roleOptions={squad}
+        subs={match.subs ?? []} onSubs={setSubs} starters={starterPlayers} bench={benchPlayers} length={len} byId={byId}
+        onLength={(length) => update({ length })}
+        subsEmpty={played ? 'Log who came on and when, and everyone’s minutes are worked out for you.' : 'Plan who comes on and when.'} />
 
       <div className="grid gap-6 md:grid-cols-2 md:items-start">
         <Panel title="How it went">

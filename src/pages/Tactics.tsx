@@ -1,8 +1,9 @@
-import { BookOpen, RotateCcw, Share2, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronDown, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Board } from '../components/Board'
-import { RolesEditor, SubsEditor } from '../components/MatchPlan'
+import { MatchPlanCard } from '../components/MatchPlan'
+import { Sheet } from '../components/Sheet'
 import { PhaseTabs } from '../components/PhaseTabs'
 import { FormationDiagram } from '../components/FormationDiagram'
 import { ShareSheet } from '../components/ShareSheet'
@@ -27,6 +28,8 @@ export default function Tactics() {
   const [saving, setSaving] = useState(false)
   const [sharing, setSharing] = useState(false)
   const teamName = useStore((s) => s.teamName)
+  const [picking, setPicking] = useState(false)
+  const [squadOpen, setSquadOpen] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
   const [info, setInfo] = useState({ date: nextSunday(), opponent: '', venue: 'H' as 'H' | 'A' })
 
   const slots = slotsOf(draft)
@@ -145,39 +148,28 @@ export default function Tactics() {
     )
   }
 
+  const best = suggestions[0]?.formation.id
+  const fitOf = new Map(suggestions.map((sg) => [sg.formation.id, sg.pick.avgFit]))
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
       <div className="min-w-0">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-          <div>
+        <div className="mx-auto mb-3 flex max-w-[680px] items-center justify-between gap-3">
+          <div className="min-w-0">
             <h1 className="text-3xl leading-none">Team sheet</h1>
-            <p className="mt-1.5 text-muted">
-              <span className="font-cond text-lg font-bold text-ink">{formation.name}</span>
-              {!preset && <span className="ml-1.5 rounded bg-kit-wash px-1.5 py-0.5 text-xs font-semibold text-kit-deep">your own shape</span>}
-              <span className="mx-2 text-line">|</span>{filled} of {format} picked
-              <span className="mx-2 text-line">|</span>positions fit {Math.round(avgFit * 100)}%
+            <p className="mt-1 text-sm text-muted">
+              {filled} of {format} picked, positions fit {Math.round(avgFit * 100)}%
               <span className="sr-only">, strength {Math.round(strength * 100)}</span>
             </p>
           </div>
-          <Segmented<string> label="Players per side" value={String(format)} options={FORMATS.map((f) => [String(f), formatLabel(f)])} onChange={(v) => changeFormat(Number(v) as Format)} />
-        </div>
-
-        <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <div className="flex w-max gap-1.5" role="group" aria-label="Start from a formation">
-            {formationsFor(format).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => usePreset(f.id)}
-                className={`min-h-10 rounded-full border px-3.5 font-cond text-base font-bold transition-colors duration-150 ${preset?.id === f.id ? 'border-kit bg-kit text-white' : 'border-line bg-paper text-ink hover:border-ink/30'}`}
-              >
-                {f.name}
-              </button>
-            ))}
-            <Link to="/guide" className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-kit hover:bg-kit-wash">
-              <BookOpen size={16} /> What do these mean?
-            </Link>
-          </div>
+          <button type="button" onClick={() => setPicking(true)} aria-label={`Formation: ${formation.name}, ${formatLabel(format)}. Change`}
+            className="flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-line bg-paper py-1 pl-3 pr-2 text-left hover:border-ink/30">
+            <span>
+              <span className="block text-xs font-semibold text-muted">{formatLabel(format)}</span>
+              <span className="block font-cond text-xl font-bold leading-none">{preset ? formation.name : 'Own shape'}</span>
+            </span>
+            <ChevronDown size={18} className="text-muted" />
+          </button>
         </div>
 
         <div className="-mx-2 sm:mx-0">
@@ -199,26 +191,22 @@ export default function Tactics() {
           }
         />
         </div>
-        <p className="mx-auto mt-2 max-w-[680px] text-sm text-muted" aria-live="polite">
-          {notice || 'Drag players anywhere on the pitch. Drop one on another to swap, or off the pitch to bench them. Switch to Draw arrows to sketch runs (solid) and passes (dashed).'}
-        </p>
+        <p className="mx-auto max-w-[680px] text-sm text-muted empty:hidden mt-2" aria-live="polite">{notice}</p>
 
-        <div className="mx-auto mt-4 flex max-w-[680px] flex-wrap gap-2">
-          <Button variant="primary" onClick={() => setDraft({ assignments: autoPick(formation, available, stats).assignments })}>
-            <Wand2 size={18} /> Pick best {format === 11 ? 'XI' : 'team'}
-          </Button>
-          {filled < slots.length && filled > 0 && (
-            <Button onClick={() => setDraft({ assignments: autoPick(formation, available, stats, draft.assignments).assignments })}>Fill gaps</Button>
-          )}
-          <Button onClick={() => (phase ? resetPhase(phase.id) : usePreset(draft.formationId))} title="Put magnets back in the formation's places">
-            <RotateCcw size={17} /> Tidy up
-          </Button>
-          <Button variant="quiet" onClick={() => setDraft({ assignments: {} })} disabled={filled === 0}>
-            <Trash2 size={17} /> Clear
-          </Button>
-        </div>
-
-        <div className="mx-auto mt-6 max-w-[680px]">
+        <div className="mx-auto mt-4 max-w-[680px] space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {filled < slots.length && filled > 0 ? (
+              <Button onClick={() => setDraft({ assignments: autoPick(formation, available, stats, draft.assignments).assignments })}><Wand2 size={18} /> Fill gaps</Button>
+            ) : (
+              <Button onClick={() => setDraft({ assignments: autoPick(formation, available, stats).assignments })}><Wand2 size={18} /> Pick best {format === 11 ? 'XI' : 'team'}</Button>
+            )}
+            <Button variant="quiet" onClick={() => (phase ? resetPhase(phase.id) : usePreset(draft.formationId))} title="Put magnets back in the formation's places">
+              <RotateCcw size={17} /> Tidy up
+            </Button>
+            <Button variant="quiet" onClick={() => setDraft({ assignments: {} })} disabled={filled === 0}>
+              <Trash2 size={17} /> Clear
+            </Button>
+          </div>
           {!saving ? (
             <div className="grid grid-cols-2 gap-2">
               <Button variant="primary" disabled={filled === 0} onClick={() => setSaving(true)}>Save for a match</Button>
@@ -241,50 +229,26 @@ export default function Tactics() {
               </div>
             </Panel>
           )}
-          {sheet && filled > 0 && <div className="mt-4"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
+          {sheet && filled > 0 && <div className="pt-2"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
         </div>
 
-        <div className="mx-auto mt-6 grid max-w-[680px] gap-5">
-          <Panel title="Captain and set pieces">
-            <RolesEditor roles={roles} options={starters.length ? [...starters, ...bench] : available} onChange={(r) => setDraft({ roles: r })} />
-            <p className="mt-2 text-sm text-muted">The captain wears a yellow C on the board and in the shared picture.</p>
-          </Panel>
-          <Panel title="Sub plan" action={<span className="text-sm text-muted">{defaultLength(format)} minute game</span>}>
-            <SubsEditor subs={subPlan} starters={starters} bench={bench} length={defaultLength(format)} onChange={(subPlan) => setDraft({ subPlan })}
-              empty="Plan who comes on and when, so everyone gets a fair game. It’s saved with the match and shared with the team." />
-          </Panel>
+        <div className="mx-auto mt-5 max-w-[680px]">
+          <MatchPlanCard roles={roles} onRoles={(r) => setDraft({ roles: r })} roleOptions={starters.length ? [...starters, ...bench] : available}
+            subs={subPlan} onSubs={(subPlan) => setDraft({ subPlan })} starters={starters} bench={bench} length={defaultLength(format)} byId={byIdP}
+            subsEmpty={`Plan who comes on and when (${defaultLength(format)} minute game), so everyone gets a fair game.`} />
         </div>
       </div>
 
-      <div className="space-y-5">
-        <AboutShape presetId={preset?.id} shapeName={formation.name} assignments={draft.assignments} slots={slots} players={players} />
-        <Panel title={<span className="flex items-center gap-2"><Sparkles size={18} className="text-kit" /> Best shapes this week</span>}>
-          <p className="-mt-1 mb-3 text-sm text-muted">Ranked by how well this week’s players fit each formation, plus your results in it.</p>
-          <ol className="divide-y divide-line">
-            {suggestions.slice(0, 4).map((s) => {
-              const current = s.formation.id === preset?.id
-              return (
-                <li key={s.formation.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2"><span className="font-cond text-xl font-bold leading-tight">{s.formation.name}</span><span className="truncate text-sm text-muted">{guideFor(s.formation.id)?.nickname}</span></div>
-                    <ul className="mt-0.5 space-y-0.5 text-sm text-muted">
-                      {s.reasons.map((r) => <li key={r}>{r}</li>)}
-                    </ul>
-                  </div>
-                  {current ? (
-                    <span className="mt-1 text-sm font-semibold text-kit">On the board</span>
-                  ) : (
-                    <Button size="sm" onClick={() => setDraft({ formationId: s.formation.id, shape: s.formation.slots, assignments: s.pick.assignments })}>Use</Button>
-                  )}
-                </li>
-              )
-            })}
-          </ol>
-        </Panel>
-
-        <Panel title="Who can play" action={<span className="text-sm text-muted">{available.length} of {active.length}</span>}>
-          <p className="-mt-1 mb-2 text-sm text-muted">The % is each player’s share of minutes this season, so you can spread game time fairly.</p>
-          <ul className="-mx-1">
+      <section className="rounded-2xl border border-line bg-paper px-4 sm:px-5">
+        <button type="button" onClick={() => setSquadOpen(!squadOpen)} aria-expanded={squadOpen} className="flex min-h-14 w-full items-center gap-3 py-2 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-ink">Who’s playing</span>
+            <span className="block text-sm text-muted">{available.length} of {active.length} available</span>
+          </span>
+          <ChevronDown size={20} className={`shrink-0 text-muted transition-transform ${squadOpen ? 'rotate-180' : ''}`} />
+        </button>
+        {squadOpen && (
+          <ul className="-mx-1 pb-3">
             {active
               .slice()
               .sort((a, b) => (a.number ?? 99) - (b.number ?? 99))
@@ -303,8 +267,38 @@ export default function Tactics() {
                 )
               })}
           </ul>
-        </Panel>
-      </div>
+        )}
+      </section>
+
+      <Sheet open={picking} onClose={() => setPicking(false)} title="Formation">
+        <div className="mb-3"><Segmented<string> label="Players per side" value={String(format)} options={FORMATS.map((f) => [String(f), formatLabel(f)])} onChange={(v) => changeFormat(Number(v) as Format)} /></div>
+        <ul className="grid gap-1.5 sm:grid-cols-2" aria-label="Formations">
+          {formationsFor(format).map((f) => {
+            const on = preset?.id === f.id
+            const fit = fitOf.get(f.id)
+            return (
+              <li key={f.id}>
+                <button type="button" aria-pressed={on} onClick={() => { usePreset(f.id); setPicking(false) }}
+                  className={`flex w-full items-center gap-3 rounded-xl border p-2.5 text-left ${on ? 'border-kit bg-kit-wash' : 'border-line hover:border-ink/30'}`}>
+                  <FormationDiagram slots={f.slots} className="w-9 shrink-0" title="" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2">
+                      <span className="font-cond text-xl font-bold leading-tight">{f.name}</span>
+                      {f.id === best && <span className="rounded bg-sun px-1.5 text-xs font-bold text-ink" title="Best mix of player fit and your results">Suggested</span>}
+                    </span>
+                    <span className="block truncate text-sm text-muted">{guideFor(f.id)?.nickname}</span>
+                  </span>
+                  {fit != null && <span className="text-sm font-semibold tabular-nums text-muted" title="How well this week’s players fit the positions">{Math.round(fit * 100)}%</span>}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="mt-2 text-sm text-muted">% is how well this week’s players fit each shape. Your players stay on when you switch.</p>
+        <div className="mt-4 border-t border-line pt-4">
+          <AboutShape presetId={preset?.id} shapeName={formation.name} assignments={draft.assignments} slots={slots} players={players} />
+        </div>
+      </Sheet>
     </div>
   )
 }
@@ -323,10 +317,11 @@ function AboutShape({ presetId, shapeName, assignments, slots, players }: { pres
   const g = presetId ? guideFor(presetId) : undefined
   if (!g) {
     return (
-      <Panel title={`About your ${shapeName}`}>
+      <div>
+        <h3 className="mb-1 text-lg">About your {shapeName}</h3>
         <p className="text-[15px]">You’ve moved players into a shape of your own. Nothing wrong with that: the board still checks how well everyone fits their position.</p>
         <Link to="/guide" className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-kit hover:underline"><BookOpen size={18} /> Formations explained</Link>
-      </Panel>
+      </div>
     )
   }
   const surname = (id?: string | null) => {
@@ -334,7 +329,8 @@ function AboutShape({ presetId, shapeName, assignments, slots, players }: { pres
     return n ? n.split(/\s+/).slice(-1)[0] : null
   }
   return (
-    <Panel title={<span>About the {presetId}</span>} action={<Tags g={g} />}>
+    <div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg">About the {presetId}</h3><Tags g={g} /></div>
       <div className="flex items-start gap-3">
         <FormationDiagram slots={slots} highlight={g.key.flatMap((k) => k.slots)} className="w-16 shrink-0" title={`${presetId}, key players in orange`} />
         <div className="min-w-0">
@@ -362,7 +358,7 @@ function AboutShape({ presetId, shapeName, assignments, slots, players }: { pres
       <h3 className="mb-1.5 mt-4 text-base">Choose it when</h3>
       <ul className="list-disc space-y-0.5 pl-5 text-sm">{g.chooseWhen.map((c) => <li key={c}>{c}</li>)}</ul>
       <Link to={`/guide?f=${encodeURIComponent(presetId!)}`} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-kit hover:underline"><BookOpen size={18} /> Strengths, risks and alternatives</Link>
-    </Panel>
+    </div>
   )
 }
 
