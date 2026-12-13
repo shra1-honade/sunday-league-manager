@@ -11,7 +11,7 @@ import { playedMatches, playerStats, resultOf, teamRecord } from '../lib/stats'
 import { draftFromMatch, useStore } from '../store'
 
 export default function Dashboard() {
-  const { players, matches, replaceAll, setDraft } = useStore()
+  const { players, matches, replaceAll, setDraft, setOnboarded } = useStore()
   const format = useStore((s) => s.format) ?? 11
   const navigate = useNavigate()
   const rec = useMemo(() => teamRecord(matches), [matches])
@@ -30,13 +30,16 @@ export default function Dashboard() {
   if (players.length === 0) {
     return (
       <Empty
-        title="Set up your team"
+        title="No players yet"
         action={<>
-          <Link to="/squad"><Button variant="primary">Add your squad</Button></Link>
-          <Button onClick={() => replaceAll(demoData())}>Try it with a sample team</Button>
+          <Button variant="primary" onClick={() => setOnboarded(false)}>Set up my team</Button>
+          <Link to="/squad"><Button>Add players one by one</Button></Link>
         </>}
       >
-        Add your players and their positions, pick a team on the board, and log results. The app learns which shapes and players work for you.
+        Add your squad and the app picks your best team on the board, then learns from your results which shapes and players work.
+        <span className="mt-3 block text-sm">
+          Just looking? <button type="button" onClick={() => replaceAll({ ...demoData(), onboarded: true })} className="font-semibold text-kit underline-offset-4 hover:underline">Try a sample team</button>
+        </span>
       </Empty>
     )
   }

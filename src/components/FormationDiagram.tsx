@@ -11,7 +11,7 @@ export function FormationDiagram({ slots, highlight = [], className = '', title 
   const X = (x: number) => 3 + (x / 100) * 62
   const Y = (y: number) => 3 + ((100 - y) / 100) * 99
   return (
-    <svg viewBox="0 0 68 105" className={`block rounded-lg ${className}`} role="img" aria-label={title}>
+    <svg viewBox="0 0 68 105" className={`block rounded-lg ${className}`} {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })}>
       <rect width="68" height="105" rx="2.5" fill="var(--color-pitch)" />
       {[1, 3, 5, 7, 9].map((i) => <rect key={i} y={i * 10.5} width="68" height="10.5" fill="var(--color-pitch-alt, #2a7139)" />)}
       <g fill="none" stroke="rgba(255,255,255,.75)" strokeWidth=".5">

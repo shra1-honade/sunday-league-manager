@@ -2,11 +2,13 @@ import { BarChart3, BookOpen, CalendarDays, House, Settings as Cog, Shirt, Users
 import type { ReactNode } from 'react'
 import { NavLink, Route, Routes } from 'react-router-dom'
 import { ConfirmHost } from './components/Confirm'
+import { Crest } from './components/Crest'
 import Dashboard from './pages/Dashboard'
 import Guide from './pages/Guide'
 import MatchDetail from './pages/MatchDetail'
 import Matches from './pages/Matches'
 import Settings from './pages/Settings'
+import Setup from './pages/Setup'
 import Squad from './pages/Squad'
 import Stats from './pages/Stats'
 import Tactics from './pages/Tactics'
@@ -26,18 +28,6 @@ const DOT: Record<SyncStatus, string> = {
   saving: 'bg-fit-ok animate-pulse', offline: 'bg-loss', readonly: 'bg-draw', error: 'bg-loss',
 }
 
-function Crest({ name, size = 36 }: { name: string; size?: number }) {
-  const initials = name.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'FC'
-  return (
-    <svg width={size} height={size * 1.15} viewBox="0 0 40 46" aria-hidden="true" className="shrink-0">
-      <path d="M20 1.5 37 7v15c0 11-7.6 19-17 22.5C10.6 41 3 33 3 22V7z" fill="var(--color-kit)" />
-      <path d="M20 1.5 37 7v15c0 11-7.6 19-17 22.5V1.5z" fill="var(--color-kit-deep)" />
-      <path d="M3 17h34" stroke="#fff" strokeWidth="2.2" />
-      <text x="20" y="34" textAnchor="middle" fontFamily="Barlow Semi Condensed, sans-serif" fontWeight="700" fontSize="13" fill="#fff">{initials}</text>
-    </svg>
-  )
-}
-
 function SyncState({ compact = false }: { compact?: boolean }) {
   const { status, message } = useSync()
   return (
@@ -52,6 +42,10 @@ export default function App() {
   const status = useSync((s) => s.status)
   const message = useSync((s) => s.message)
   const teamName = useStore((s) => s.teamName)
+  const fresh = useStore((s) => !s.onboarded && s.players.length === 0 && s.matches.length === 0)
+
+  // A brand-new team: run the setup instead of showing empty pages.
+  if (fresh && status !== 'connecting' && status !== 'readonly') return <><Setup /><ConfirmHost /></>
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">

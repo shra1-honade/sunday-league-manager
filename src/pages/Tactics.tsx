@@ -1,9 +1,10 @@
-import { BookOpen, ChevronDown, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronDown, Sparkles, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Board } from '../components/Board'
 import { MatchPlanCard } from '../components/MatchPlan'
 import { Sheet } from '../components/Sheet'
+import { BOARD_TIP_KEY } from './Setup'
 import { PhaseTabs } from '../components/PhaseTabs'
 import { FormationDiagram } from '../components/FormationDiagram'
 import { ShareSheet } from '../components/ShareSheet'
@@ -29,6 +30,8 @@ export default function Tactics() {
   const [sharing, setSharing] = useState(false)
   const teamName = useStore((s) => s.teamName)
   const [picking, setPicking] = useState(false)
+  const [tip, setTip] = useState(() => { try { return localStorage.getItem(BOARD_TIP_KEY) === 'show' } catch { return false } })
+  const dismissTip = () => { setTip(false); try { localStorage.setItem(BOARD_TIP_KEY, 'done') } catch { /* private mode */ } }
   const [squadOpen, setSquadOpen] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
   const [info, setInfo] = useState({ date: nextSunday(), opponent: '', venue: 'H' as 'H' | 'A' })
 
@@ -171,6 +174,17 @@ export default function Tactics() {
             <ChevronDown size={18} className="text-muted" />
           </button>
         </div>
+
+        {tip && (
+          <div role="status" className="board-col mb-3 flex items-start gap-3 rounded-xl border border-kit/25 bg-kit-wash px-4 py-3">
+            <Sparkles size={20} className="mt-0.5 shrink-0 text-kit" aria-hidden />
+            <div className="min-w-0 flex-1 text-[15px] text-kit-deep">
+              <p className="font-semibold text-ink">Here’s your team, picked from where everyone plays.</p>
+              <p className="mt-0.5">Drag a player to move them, or drop one on another to swap. When you’re happy, save it for a match or share it with the group.</p>
+            </div>
+            <button type="button" onClick={dismissTip} className="-mr-1 min-h-9 shrink-0 rounded-lg px-2 text-sm font-semibold text-kit hover:bg-paper">Got it</button>
+          </div>
+        )}
 
         <div className="-mx-2 sm:mx-0">
         <Board

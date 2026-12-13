@@ -36,9 +36,12 @@ export interface AppData {
   players: Player[]
   matches: Match[]
   draft: Draft
+  /** Finished (or skipped) the first-run setup. Missing on older data: decided by whether any data exists. */
+  onboarded?: boolean
 }
 
 interface Actions {
+  setOnboarded: (v: boolean) => void
   setTeamName: (name: string) => void
   setFormat: (format: Format) => void
   upsertPlayer: (p: Player) => void
@@ -56,6 +59,7 @@ export const EMPTY: AppData = {
   players: [],
   matches: [],
   draft: { formationId: '4-4-2', assignments: {}, unavailable: [] },
+  onboarded: false,
 }
 
 /** Build the initial per-player stat rows from a lineup. */
@@ -74,6 +78,7 @@ export const useStore = create<AppData & Actions>()(
     (set, get) => ({
       ...EMPTY,
       setTeamName: (teamName) => set({ teamName }),
+      setOnboarded: (onboarded) => set({ onboarded }),
       setFormat: (format) => set({ format }),
       upsertPlayer: (p) =>
         set((s) => ({
@@ -132,15 +137,15 @@ export const useStore = create<AppData & Actions>()(
             : [...s.matches, m],
         })),
       removeMatch: (id) => set((s) => ({ matches: s.matches.filter((m) => m.id !== id) })),
-      replaceAll: (data) => set({ ...EMPTY, ...data }),
+      replaceAll: (data) => set({ ...EMPTY, ...data, onboarded: data.onboarded ?? (data.players.length > 0 || data.matches.length > 0) }),
     }),
     { name: 'sunday-league-manager', version: 1 },
   ),
 )
 
 export function exportData(): AppData {
-  const { teamName, format, players, matches, draft } = useStore.getState()
-  return { teamName, format, players, matches, draft }
+  const { teamName, format, players, matches, draft, onboarded } = useStore.getState()
+  return { teamName, format, players, matches, draft, onboarded }
 }
 
 export function isAppData(x: unknown): x is AppData {
