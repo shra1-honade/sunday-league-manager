@@ -86,7 +86,7 @@ export function createPhase(kind: PhaseKind, slots: Slot[], assignments: Record<
       const taker = chosen ?? [...rest].sort((a, b) => b.x - a.x)[0]
       if (taker) { put(taker, 93, 95); rest = rest.filter((s) => s !== taker) }
       // spaced for full-size magnets: three on the six-yard line, four across the penalty spot, one on the edge
-      const spots = [[36, 94], [50, 94], [64, 94], [43, 84], [57, 84], [29, 84], [71, 84], [50, 74], [30, 72]]
+      const spots = [[32, 92], [50, 93], [68, 92], [41, 80], [59, 80], [23, 80], [77, 80], [50, 68], [30, 67]]
       rest.sort(byPriority).forEach((s, i) => { const [x, y] = spots[i] ?? [50, 70]; put(s, x, y) })
       break
     }
@@ -95,14 +95,14 @@ export function createPhase(kind: PhaseKind, slots: Slot[], assignments: Record<
       if (gk) put(gk, 50, 6)
       let rest = [...out]
       const outlet = [...rest].sort((a, b) => b.y - a.y)[0]
-      if (outlet) { put(outlet, 50, 48); rest = rest.filter((s) => s !== outlet) }
+      if (outlet) { put(outlet, 50, 55); rest = rest.filter((s) => s !== outlet) }
       if (slots.length >= 9) {
         const wide = rest.filter((s) => ['LB', 'RB', 'LWB', 'RWB', 'LM', 'RM', 'LW', 'RW'].includes(s.pos)).sort((a, b) => a.x - b.x)
         const posts = wide.length >= 2 ? [wide[0], wide[wide.length - 1]] : rest.slice(0, 2)
         put(posts[0], 35, 6); put(posts[1], 65, 6)
         rest = rest.filter((s) => !posts.includes(s))
       }
-      const spots = [[29, 17], [43, 17], [57, 17], [71, 17], [36, 28], [50, 28], [64, 28], [50, 38]]
+      const spots = [[22, 17], [40, 17], [60, 17], [78, 17], [31, 29], [50, 29], [69, 29], [50, 41]]
       rest.sort(byPriority).forEach((s, i) => { const [x, y] = spots[i] ?? [50, 28]; put(s, x, y) })
       break
     }

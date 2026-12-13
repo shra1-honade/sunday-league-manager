@@ -109,8 +109,8 @@ export default function Squad() {
                       </span>
                     </span>
                     <span className="hidden text-right text-sm text-muted sm:block">
-                      <span className="font-cond text-lg font-bold text-ink">{s?.apps ?? 0}</span> apps
-                      <span className="ml-3 font-cond text-lg font-bold text-ink">{s?.goals ?? 0}</span> goals
+                      <span className="font-cond text-lg font-bold text-ink">{s?.apps ?? 0}</span> {(s?.apps ?? 0) === 1 ? 'app' : 'apps'}
+                      <span className="ml-3 font-cond text-lg font-bold text-ink">{s?.goals ?? 0}</span> {(s?.goals ?? 0) === 1 ? 'goal' : 'goals'}
                       <span className="ml-3 font-cond text-lg font-bold text-ink">{s?.avgRating?.toFixed(1) ?? '–'}</span> avg
                     </span>
                     <ChevronDown size={18} className={`text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />

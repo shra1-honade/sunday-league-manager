@@ -154,7 +154,7 @@ export default function Tactics() {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
       <div className="min-w-0">
-        <div className="mx-auto mb-3 flex max-w-[680px] items-center justify-between gap-3">
+        <div className="board-col mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-3xl leading-none">Team sheet</h1>
             <p className="mt-1 text-sm text-muted">
@@ -191,9 +191,9 @@ export default function Tactics() {
           }
         />
         </div>
-        <p className="mx-auto max-w-[680px] text-sm text-muted empty:hidden mt-2" aria-live="polite">{notice}</p>
+        <p className="board-col mt-2 text-sm text-muted empty:hidden" aria-live="polite">{notice}</p>
 
-        <div className="mx-auto mt-4 max-w-[680px] space-y-2">
+        <div className="board-col mt-4 space-y-2">
           <div className="flex flex-wrap gap-2">
             {filled < slots.length && filled > 0 ? (
               <Button onClick={() => setDraft({ assignments: autoPick(formation, available, stats, draft.assignments).assignments })}><Wand2 size={18} /> Fill gaps</Button>
@@ -232,7 +232,7 @@ export default function Tactics() {
           {sheet && filled > 0 && <div className="pt-2"><ShareSheet sheet={sheet} onClose={() => setSharing(false)} /></div>}
         </div>
 
-        <div className="mx-auto mt-5 max-w-[680px]">
+        <div className="board-col mt-5">
           <MatchPlanCard roles={roles} onRoles={(r) => setDraft({ roles: r })} roleOptions={starters.length ? [...starters, ...bench] : available}
             subs={subPlan} onSubs={(subPlan) => setDraft({ subPlan })} starters={starters} bench={bench} length={defaultLength(format)} byId={byIdP}
             subsEmpty={`Plan who comes on and when (${defaultLength(format)} minute game), so everyone gets a fair game.`} />

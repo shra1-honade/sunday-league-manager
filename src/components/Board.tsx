@@ -438,8 +438,8 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
         {canDraw && mode === 'move' && (
           <Popover label="Opposition and ball" className={chip} button={<>
             <span className="magnet-opp size-4 rounded-full" aria-hidden />
-            <span className="hidden sm:inline">Opposition</span>
-            {(opponents.length > 0 || ball) && <span className="rounded-full bg-chalk px-1.5 text-xs tabular-nums">{opponents.length}{ball ? ' + ball' : ''}</span>}
+            <span className={full ? 'hidden' : 'sm:hidden'}>Them</span><span className="hidden sm:inline">Opposition</span>
+            {opponents.length > 0 && <span className="min-w-5 rounded-full bg-loss/10 px-1.5 text-center text-xs tabular-nums text-loss">{opponents.length}</span>}
           </>}>
             {(close) => (
               <>
@@ -466,9 +466,9 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
             )}
           </Popover>
         )}
-        <button type="button" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'}
-          className={`ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold ${full ? 'bg-kit text-white hover:bg-kit-deep' : 'border border-line bg-paper text-ink hover:border-ink/30'}`}>
-          {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}<span className={full ? '' : 'hidden sm:inline'}>{full ? 'Done' : 'Full screen'}</span>
+        <button type="button" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? undefined : 'Full screen'}
+          className={`ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-[10px] text-sm ${full ? 'px-2.5 sm:px-3' : 'w-10 justify-center'} font-semibold ${full ? 'bg-kit text-white hover:bg-kit-deep' : 'border border-line bg-paper text-ink hover:border-ink/30'}`}>
+          {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{full && <span>Done</span>}
         </button>
       </div>
       {canDraw && mode === 'draw' && (
@@ -505,10 +505,12 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
   return (
     <div ref={root} className={`select-none ${full ? 'fixed inset-0 z-50 overflow-y-auto bg-chalk px-3 pb-6 pt-[max(10px,env(safe-area-inset-top))] lg:flex lg:items-start lg:justify-center lg:gap-5' : ''}`}
       role={full ? 'dialog' : undefined} aria-label={full ? 'Board, full screen' : undefined}>
-      <div className={`mx-auto ${full ? 'lg:mx-0 lg:shrink-0' : size === 'md' ? 'max-w-[680px] lg:max-w-[min(680px,calc((100dvh-100px)*68/105))]' : 'max-w-[480px]'}`}
+      <div className={`mx-auto ${full ? 'lg:mx-0 lg:shrink-0' : size === 'md' ? 'board-col' : 'max-w-[480px]'}`}
         style={full ? { width: `min(100%, max(340px, calc((100dvh - ${(header ? 96 : 0) + (canDraw ? 112 : 64)}px) * 68 / 105)))`, maxWidth: 'none' } : undefined}>
-      {header}
-      {toolbar}
+      <div className={full ? '' : 'px-2 sm:px-0'}>
+        {header}
+        {toolbar}
+      </div>
       <div className="board-frame w-full">
         <div ref={pitch} className="relative aspect-[68/105] w-full overflow-hidden rounded-[6px]">
           <PitchArt />
@@ -599,7 +601,7 @@ export function Board({ slots, assignments, players, bench, onChange, onNotice, 
       </div>
 
       {bench && (
-        <div className={`mx-auto mt-3 ${full ? 'max-w-[680px] lg:mx-0 lg:mt-14 lg:w-[320px] lg:shrink-0' : 'max-w-[680px]'}`}>
+        <div className={`mx-auto mt-3 ${full ? 'max-w-[680px] lg:mx-0 lg:mt-14 lg:w-[320px] lg:shrink-0' : 'board-col'}`}>
           <div className="flex flex-wrap gap-x-1 gap-y-2 rounded-xl border border-line bg-paper p-2" aria-label="Bench">
             {bench.length === 0 && <p className="px-2 py-1.5 text-sm text-muted">Everyone available is on the board.</p>}
             {bench.map((p) => {

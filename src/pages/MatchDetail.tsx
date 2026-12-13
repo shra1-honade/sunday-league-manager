@@ -118,6 +118,14 @@ export default function MatchDetail() {
         </div>
       </div>
 
+      <div>
+        <h1 className="text-3xl leading-tight">{match.venue === 'H' ? 'Home to' : 'Away at'} {match.opponent || 'opponent to confirm'}</h1>
+        <p className="mt-1 text-muted">
+          {fmtDate(match.date, { weekday: 'long', day: 'numeric', month: 'long' })}, {match.formationId}
+          {played && <>, <span className={`font-semibold ${res === 'W' ? 'text-win' : res === 'L' ? 'text-loss' : 'text-ink'}`}>{res ? { W: 'won', D: 'drew', L: 'lost' }[res] : ''} {match.goalsFor}–{match.goalsAgainst}</span></>}
+        </p>
+      </div>
+
       {/* Scoreboard */}
       <section className="rounded-2xl border border-line bg-paper p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -205,7 +213,7 @@ export default function MatchDetail() {
           )}
         </Panel>
 
-        <Panel title="Starting line-up" action={
+        <Panel className={played ? '' : 'order-first lg:order-none'} title="Starting line-up" action={
           <Button size="sm" variant="quiet" onClick={() => setSharing((v) => !v)} aria-expanded={sharing}><Share2 size={16} /> Share team</Button>
         }>
           <PhaseTabs phases={match.phases ?? []} active={phase?.id ?? null} onSelect={setPhaseId} />
@@ -219,10 +227,12 @@ export default function MatchDetail() {
         onLength={(length) => update({ length })}
         subsEmpty={played ? 'Log who came on and when, and everyone’s minutes are worked out for you.' : 'Plan who comes on and when.'} />
 
-      <div className="grid gap-6 md:grid-cols-2 md:items-start">
-        <Panel title="How it went">
-          {played ? <InsightList items={insights} /> : <p className="text-muted">The review appears once the match is marked Played.</p>}
-        </Panel>
+      <div className={`grid gap-6 md:items-start ${played ? 'md:grid-cols-2' : ''}`}>
+        {played && (
+          <Panel title="How it went">
+            <InsightList items={insights} />
+          </Panel>
+        )}
         <Panel title="Your notes">
           <div className="space-y-3">
             {([

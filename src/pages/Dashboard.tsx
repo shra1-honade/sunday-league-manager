@@ -48,12 +48,11 @@ export default function Dashboard() {
         {next ? (
           <>
             <div>
-              <p className="font-semibold text-kit">{fmtDate(next.date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-              <h1 className="mt-1 text-4xl leading-[1.02] sm:text-5xl">
+              <h1 className="text-4xl leading-[1.02] sm:text-5xl">
                 {next.venue === 'H' ? 'Home to' : 'Away at'} {next.opponent}
               </h1>
               <p className="mt-2 text-muted">
-                Playing <span className="font-cond text-lg font-bold text-ink">{next.formationId}</span> with {Object.values(next.lineup).filter(Boolean).length} picked
+                <span className="font-semibold text-ink">{fmtDate(next.date, { weekday: 'long', day: 'numeric', month: 'long' })}</span>. Playing <span className="font-cond text-lg font-bold text-ink">{next.formationId}</span> with {Object.values(next.lineup).filter(Boolean).length} picked
                 {next.bench.length > 0 && `, ${next.bench.length} on the bench`}.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
