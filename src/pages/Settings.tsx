@@ -6,6 +6,7 @@ import { FORMATS, type Format } from '../types'
 import { demoData } from '../lib/demo'
 import { EMPTY, exportData, isAppData, useStore, type AppData } from '../store'
 import { getDownloads, isArtifactHost, useSync } from '../sync'
+import { promptInstall, useInstall } from '../pwa'
 
 export default function Settings() {
   const { teamName, setTeamName, replaceAll, setFormat, setDraft } = useStore()
@@ -77,6 +78,7 @@ export default function Settings() {
           <p className="mt-2 text-sm text-muted">Sets the formations on the board and how many players auto-pick chooses. Past matches keep their own line-ups.</p>
         </div>
       </Panel>
+      <InstallPanel />
       <Panel title="Your data">
         <p className="mb-4 text-muted">
           {sync.status === 'local'
@@ -103,5 +105,27 @@ export default function Settings() {
         </div>
       </Panel>
     </div>
+  )
+}
+
+function InstallPanel() {
+  const state = useInstall((s) => s.state)
+  if (state === 'artifact') return null
+  return (
+    <Panel title="Install the app">
+      {state === 'installed' && <p className="text-muted">Installed. Open it from your home screen like any other app. It works without signal too.</p>}
+      {state === 'ready' && (
+        <>
+          <p className="mb-4 text-muted">Put it on your home screen so it opens like an app, full screen and without signal.</p>
+          <Button variant="primary" onClick={promptInstall}>Install app</Button>
+        </>
+      )}
+      {state === 'ios' && (
+        <p className="text-muted">In Safari, tap the Share button, then <strong className="text-ink">Add to Home Screen</strong>. It then opens like an app, full screen and without signal.</p>
+      )}
+      {state === 'manual' && (
+        <p className="text-muted">Open your browser’s menu and choose <strong className="text-ink">Install app</strong> or <strong className="text-ink">Add to Home screen</strong>. It then opens like an app, full screen and without signal.</p>
+      )}
+    </Panel>
   )
 }
