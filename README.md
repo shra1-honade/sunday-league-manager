@@ -1,17 +1,28 @@
 # Sunday League Manager
 
-A web app for running a Sunday league football team: keep your squad and their positions, build the team sheet on a tactics board, log every result, and let the assistant tell you which formations and players actually work.
+Pick your Sunday league team on a magnetic tactics board, share it to the group chat, and keep every result.
+
+**Open the app: https://shra1-honade.github.io/sunday-league-manager/**
+
+Works on any phone or computer, and keeps working without signal. To install it like an app:
+
+- **iPhone:** open the link in Safari, tap Share, then **Add to Home Screen**.
+- **Android:** open the link in Chrome, open the menu, then **Install app**.
+
+Each device keeps its own team, saved in the browser. Download a backup from Settings to move to a new phone.
 
 ## Features
 
-- **Squad**: players with shirt number, positions in order of preference, ability (1–10), foot, notes, and active/inactive status.
-- **Tactics board**: pick a formation (4-4-2, 4-3-3, 4-2-3-1, 4-1-4-1, 3-5-2, 3-4-3, 5-3-2) and tap to place or swap players. Each player is colour-coded by how well they fit that position. Tick players off if they can't make Sunday.
-  - **Auto-pick best XI**: finds the optimal player→position assignment (Hungarian algorithm), using position fit × ability × recent form × past performance in that position.
-  - **Best formations**: ranks every shape by how well the available players fit it, blended with your historical points-per-game in it.
-- **Matches**: save a team sheet as a planned match, then fill in the result, minutes, position, goals, assists, ratings and cards per player, plus your own notes.
-- **Match review**: rule-based insights such as how this shape's record now looks, players out of position, defensive trends, standout players, and better-performing shapes.
-- **Stats**: record by formation and by opponent; per-player apps, goals, assists, average rating, last-5 form, positions played, and points per game when they start.
-- **Data**: saved in the browser (localStorage). Export/import a JSON backup from Settings. Includes demo data to try it out.
+- **First-run setup**: name the team, choose 11, 9 or 7-a-side, paste the squad straight from the WhatsApp group, and get a suggested formation. Or try a sample team.
+- **Tactics board**: drag player magnets anywhere on the pitch, draw arrows for runs and passes, add text notes, place opponents and the ball. Separate boards for corners, free kicks and other set pieces. Full-screen mode for the touchline.
+  - **Pick best XI**: finds the best player-to-position assignment (Hungarian algorithm), using position fit, ability, recent form and past performance in that position.
+  - **Formations**: 11, 9 and 7-a-side shapes, ranked by how well your squad fits them, each with a plain-English guide to what it suits and when to choose it.
+- **Match plan**: captain, set-piece takers, and planned substitutions with playing time per player.
+- **Share**: send the team sheet to WhatsApp as a picture of every board, or as text.
+- **Squad**: shirt number, positions in order of preference, ability, foot, notes, and availability.
+- **Matches and review**: log the result, minutes, goals, assists, ratings and cards, then get a review: how the shape is doing, players out of position, defensive trends and standout players.
+- **Stats**: record by formation and opponent; per-player apps, goals, assists, average rating, form and points per game.
+- **Data**: saved in the browser, with backup download and import in Settings. Inside a claude.ai artifact it syncs to your Claude account instead.
 
 ## Run it
 
@@ -19,8 +30,10 @@ A web app for running a Sunday league football team: keep your squad and their p
 npm install
 npm run dev      # http://localhost:5173
 npm test         # unit tests for lineup/stats logic
-npm run build    # static site in dist/ — host anywhere (Vercel, Netlify, Cloudflare Pages)
+npm run build    # static site in dist/
 ```
+
+Every push to `main` is tested, built and published to GitHub Pages by `.github/workflows/pages.yml`.
 
 ## How the assistant scores things
 
@@ -35,8 +48,6 @@ Code lives in `src/lib/` (pure, tested); pages in `src/pages/`.
 
 ## Roadmap ideas
 
-- Cloud sync / multi-device (e.g. Supabase) and sharing the team sheet with players
+- Shared team across several people's phones (needs a small online database)
 - Availability polls via a shareable link
-- 7-a-side / 9-a-side formats
-- LLM chat ("who should start at LB if Tom's out?") on top of the stats
-- Minutes played and rotation fairness tracking
+- Chat with an assistant ("who should start at LB if Tom's out?") on top of the stats
